@@ -1,0 +1,31 @@
+{
+  "version": 5,
+  "configurePresets": [
+    {
+      "name": "windows-release",
+      "generator": "Ninja",
+      "binaryDir": "D:/SecureNote-Build/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_TOOLCHAIN_FILE": "D:/SecureNote-Build/vcpkg/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_MANIFEST_INSTALL": "OFF",
+        "VCPKG_APPLOCAL_DEPS": "OFF",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static",
+        "VCPKG_HOST_TRIPLET": "x64-windows-static",
+        "VCPKG_INSTALLED_DIR": "D:/SecureNote-Build/vcpkg/installed",
+        "CMAKE_PDB_OUTPUT_DIRECTORY": "D:/SecureNote-Build/debug",
+        "CMAKE_COMPILE_PDB_OUTPUT_DIRECTORY": "D:/SecureNote-Build/debug"
+      }
+    },
+    {
+      "name": "windows-release-clang",
+      "inherits": "windows-release",
+      "binaryDir": "D:/SecureNote-Build/build/release-clang",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang-cl",
+        "CMAKE_PDB_OUTPUT_DIRECTORY": "D:/SecureNote-Build/debug/clang",
+        "CMAKE_COMPILE_PDB_OUTPUT_DIRECTORY": "D:/SecureNote-Build/debug/clang"
+      }
+    }
+  ]
+}

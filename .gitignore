@@ -1,0 +1,17 @@
+/.lab-tools/
+/build/
+/dist/
+/SecureNote.exe
+/project_02_report/
+*.zip
+*.sqlite*
+*.pem
+*.key
+Lab02.pdf
+*.vault
+*.vault.session
+*.vault.share-*
+*.snv
+*.snf
+*.partial
+*.pdb

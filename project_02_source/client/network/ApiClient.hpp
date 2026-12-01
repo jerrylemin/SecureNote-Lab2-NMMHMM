@@ -1,0 +1,36 @@
+#pragma once
+#include <QByteArray>
+#include <QNetworkAccessManager>
+#include <QUrl>
+#include <QTimer>
+#include <QStringList>
+#include <functional>
+#include <utility>
+
+namespace sn {
+class ApiClient : public QObject {
+public:
+    using Finished = std::function<void(int status, QByteArray body, QString error)>;
+    ApiClient(QUrl endpoint, QByteArray fingerprint, QObject* parent = nullptr);
+    ~ApiClient() override;
+    QNetworkReply* send(const QByteArray& method, const QString& path, const QByteArray& body,
+              const QByteArray& type, Finished finished, QObject* receiver = nullptr);
+    const QUrl& endpoint() const { return endpoint_; }
+    const QByteArray& fingerprint() const { return fingerprint_; }
+    const QStringList& activity() const { return activity_; }
+    void restoreSession(QByteArrayView refresh, Finished finished);
+    void onRefresh(std::function<void(QByteArrayView)> handler) { changed_ = std::move(handler); }
+    void setTokens(QByteArray access, QByteArray refresh);
+
+private:
+    QUrl endpoint_;
+    QByteArray fingerprint_;
+    QByteArray accessToken_;
+    QByteArray refreshToken_;
+    QTimer refreshTimer_;
+    std::function<void(QByteArrayView)> changed_;
+    quint64 tokenRevision_ = 0;
+    QStringList activity_;
+    QNetworkAccessManager network_;
+};
+}

@@ -1,0 +1,40 @@
+name: Windows Release
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap pinned vcpkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force D:/SecureNote-Build/temp | Out-Null
+          $env:TEMP='D:/SecureNote-Build/temp'
+          $env:TMP=$env:TEMP
+          git clone --depth 1 --branch 2026.05.25 https://github.com/microsoft/vcpkg.git D:/SecureNote-Build/vcpkg
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((git -C D:/SecureNote-Build/vcpkg rev-parse HEAD) -ne 'd015e31e90838a4c9dfa3eed45979bc70d9357fc') {
+            throw 'Unexpected vcpkg revision'
+          }
+          & D:/SecureNote-Build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          exit $LASTEXITCODE
+      - name: Build static Release
+        shell: cmd
+        run: build.bat
+      - name: Run CTest
+        shell: cmd
+        run: test.bat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-verification-logs
+          path: D:/SecureNote-Build/logs/
+          if-no-files-found: ignore

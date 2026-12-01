@@ -1,0 +1,23 @@
+# Tiến độ SecureNote
+
+## Workspace và build
+
+- Workspace chính thức D:\MEGA\mhmm\Lab 2. Lab02.pdf giữ nguyên tại đây.
+- Toàn bộ vcpkg, tải xuống, cache, object, log, tệp tạm, PDB, dữ liệu kiểm thử và sản phẩm đóng gói nằm dưới D:\SecureNote-Build.
+- build.bat dùng MSVC Release x64. Prepare-QtPort.ps1 bật FEATURE_cxx20 trong port Qt 6.11.0 để thống nhất ABI coroutine với Drogon và C++/WinRT. Các target SecureNote cùng dùng C++20.
+- build.bat trả 0 và đã cập nhật SecureNote.exe tại workspace. run-app.bat mở đúng tệp này.
+
+## Bằng chứng
+
+- test.bat đạt 14/14 CTest, trong đó bài HTTPS dùng hai tài khoản, tệp hơn 1 MiB, SHA-256 bản rõ, private/public share, thu hồi và restart.
+- Lặp bài HTTPS qua IPv4 Wi-Fi của cùng máy đạt 1/1. LAN hai máy vật lý chưa xác minh.
+- Verify-SingleExe.ps1 đạt PE x64, phiên bản 1.0.0 và 102 imports hệ thống. Đã mở ứng dụng từ workspace dưới PATH chỉ có thư mục Windows.
+- Đã thử trong GUI: chạy/dừng Local, đăng ký, đăng nhập, ghi chú, tải PDF bằng file picker, xem trước văn bản và PDF, share dialog, Security, Crypto Inspector, Host LAN và tìm UDP, tùy chọn sáng/tối và tiếng Anh.
+- Đã sửa hành vi chọn hàng bằng UI Automation và chiều rộng bộ lọc thư mục. Build Release và CTest được chạy lại sau khi sửa.
+- Installer cài và gỡ thành công trong test-data. Payload trùng SHA-256 với EXE Release. ZIP có đúng ba thư mục và kiểm tra toàn vẹn thành công.
+- Báo cáo 12 trang có ảnh thật tại D:\SecureNote-Build\output\project_02_report\SecureNote_Report.pdf.
+- Logs dùng khi đối chiếu nằm ở D:\SecureNote-Build\logs. Bằng chứng ảnh nằm ở D:\SecureNote-Build\output\screenshots.
+
+## Bàn giao
+
+Đề môn học, PDF có thông tin sinh viên và ZIP bài nộp chỉ dùng cục bộ. GitHub phát hành mã nguồn, EXE, installer, checksum công khai và tài liệu phụ thuộc. Xem docs/REQUIREMENTS_MATRIX.md và docs/LAN_GUIDE.md.
