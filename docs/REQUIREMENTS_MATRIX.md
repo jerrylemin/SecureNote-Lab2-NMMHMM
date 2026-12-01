@@ -9,14 +9,14 @@
 | Liệt kê, xóa ghi chú và hủy chia sẻ | server/notes/NoteStorage.cpp, server/shares/Shares.cpp | PASS danh sách, ownership và trash/restore/purge ở lớp dịch vụ. PASS thu hồi trong bài HTTPS. Đã xác nhận danh sách và xem trước trên desktop |
 | URL tạm thời và cưỡng chế hết hạn | server/shares/Shares.cpp, client/ui/ShareDialogs.cpp | PASS public link không cần tài khoản, chỉ đúng recipient private, mật khẩu sai, hết hạn, vượt lượt, revoke và ticket |
 | Thư mục hỗ trợ kiểm thử | project_02_test, test.bat | PASS 14/14 CTest trên MSVC Release |
-| Báo cáo và cấu trúc ZIP | project_02_report, project_02_source, project_02_test | Báo cáo PDF 12 trang đã render. Sản phẩm bàn giao được tạo ở D:\SecureNote-Build\output |
+| Báo cáo và cấu trúc ZIP | project_02_report, project_02_source, project_02_test | Báo cáo PDF 13 trang đã render. Sản phẩm bàn giao được tạo ở D:\SecureNote-Build\output |
 
 | Đặc tả mở rộng | Bằng chứng và giới hạn |
 |---|---|
 | Single EXE Windows x64 | PASS dumpbin với 102 imports hệ thống. GUI mở khi PATH chỉ gồm thư mục Windows. Bản chạy thực tế trên Windows 11 Pro |
-| Streaming 1 GiB mặc định | Mã hóa tệp và các request dùng chunk 1 MiB. Kiểm thử trên tệp hơn 1 MiB. Chưa chạy ca kích thước tối đa 1 GiB |
+| Streaming 1 GiB mặc định | Mã hóa tệp và các request dùng chunk 1 MiB. PASS bài tích hợp hơn 1 MiB và truyền qua desktop đúng 1 GiB với SHA-256 trùng khớp |
 | DPAPI và backup/restore | PASS xác thực bản sao và giữ vault đích khi sai mật khẩu |
 | Local, host, join, UDP, chứng chỉ | PASS GUI host và self-discovery. PASS HTTPS với pin SHA-256 đúng và pin sai. Chưa nghiệm thu hai máy vật lý |
 | GUI, locale, preview | PASS khởi động, đăng ký, đăng nhập, tạo ghi chú, upload bằng file picker, preview TXT và trang đầu PDF, Security, Crypto Inspector, đổi sáng/tối và tiếng Anh. PNG/JPEG có mã nguồn Windows Imaging Component |
-| Installer, relinking và GitHub | Installer dùng Inno Setup. Mã nguồn, notices, port, tarball Qt và hướng dẫn relink có đường dẫn trong tài liệu phân phối |
-| Secondary compiler | Có preset clang-cl. Lượt nghiệm thu Release này dùng MSVC |
+| Installer, relinking và GitHub | PASS cài/gỡ và kiểm tra hash payload. v1.0.0 chứa notices, port, tarball Qt, mã nguồn ứng dụng và hướng dẫn relink |
+| Secondary compiler | PASS build và 14/14 CTest với Clang-cl 21.1.8. Bản phát hành dùng MSVC |

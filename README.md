@@ -2,6 +2,8 @@
 
 Ứng dụng C++20 và Qt Widgets để mã hóa tệp trên máy người dùng, lưu ciphertext trên máy chủ HTTPS và chia sẻ bằng liên kết có hạn. Xem [ma trận yêu cầu](docs/REQUIREMENTS_MATRIX.md) và [tiến độ kiểm thử](PROGRESS.md) để biết mức xác minh của checkout này.
 
+Tải bản [SecureNote v1.0.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.0.0), gồm EXE độc lập, installer, checksum và tài liệu relink.
+
 ## Build trên Windows x64
 
 Mục tiêu Windows 10 từ 1809 hoặc Windows 11. [Cấu hình hỗ trợ của Qt 6.11](https://doc.qt.io/qt-6.11/windows-building.html)
