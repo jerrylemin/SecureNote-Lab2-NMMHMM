@@ -14,7 +14,7 @@ public:
     ApiClient(QUrl endpoint, QByteArray fingerprint, QObject* parent = nullptr);
     ~ApiClient() override;
     QNetworkReply* send(const QByteArray& method, const QString& path, const QByteArray& body,
-              const QByteArray& type, Finished finished, QObject* receiver = nullptr);
+              const QByteArray& type, Finished finished, QObject* receiver = nullptr, quint64 flow = 0);
     const QUrl& endpoint() const { return endpoint_; }
     const QByteArray& fingerprint() const { return fingerprint_; }
     const QStringList& activity() const { return activity_; }
@@ -28,6 +28,7 @@ private:
     QByteArray accessToken_;
     QByteArray refreshToken_;
     QTimer refreshTimer_;
+    QTimer heartbeatTimer_;
     std::function<void(QByteArrayView)> changed_;
     quint64 tokenRevision_ = 0;
     QStringList activity_;

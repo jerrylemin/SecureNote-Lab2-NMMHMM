@@ -76,7 +76,7 @@ QString NoteStorage::path(const QString& id, bool staging) const
     return QDir(directory_).filePath(id + (staging ? QStringLiteral(".partial") : QStringLiteral(".snf")));
 }
 
-qint64 NoteStorage::writeChunk(const QString& owner, const QString& id, qint64 offset, QByteArrayView bytes)
+qint64 NoteStorage::writeChunk(const QString& owner, const QString& id, qint64 offset, QByteArrayView bytes, bool* complete)
 {
     trace::Scope observed(trace::Step::Store);
     const auto staging = path(id, true);
@@ -109,30 +109,32 @@ qint64 NoteStorage::writeChunk(const QString& owner, const QString& id, qint64 o
         // Nếu server dừng sau rename, request lặp có thể xác nhận đúng byte và hoàn tất SQLite.
         if (!published && !QFile::rename(staging, finalName))
             throw std::runtime_error("Could not publish encrypted file");
-        auto complete = database.prepare("UPDATE notes SET complete=1 WHERE id=?1");
-        bindText(complete.get(), 1, id);
-        finish(complete.get());
+        auto publish = database.prepare("UPDATE notes SET complete=1 WHERE id=?1");
+        bindText(publish.get(), 1, id);
+        finish(publish.get());
     }
+    if (complete)
+        *complete = received == expected;
     return received;
 }
 
-QByteArray NoteStorage::readChunk(const QString& owner, const QString& id, qint64 offset)
+QByteArray NoteStorage::readChunk(const QString& owner, const QString& id, qint64 offset, bool* complete)
 {
     Database database(database_);
-    return read(id, offset, expectedSize(database, owner, id, true));
+    return read(id, offset, expectedSize(database, owner, id, true), complete);
 }
 
-QByteArray NoteStorage::readSharedChunk(const QString& authorizedId, qint64 offset)
+QByteArray NoteStorage::readSharedChunk(const QString& authorizedId, qint64 offset, bool* complete)
 {
     Database database(database_);
     auto query = database.prepare("SELECT file_size FROM notes WHERE id=?1 AND complete=1 AND deleted_at IS NULL");
     bindText(query.get(), 1, authorizedId);
     if (sqlite3_step(query.get()) != SQLITE_ROW)
         throw std::invalid_argument("Note is unavailable");
-    return read(authorizedId, offset, sqlite3_column_int64(query.get(), 0));
+    return read(authorizedId, offset, sqlite3_column_int64(query.get(), 0), complete);
 }
 
-QByteArray NoteStorage::read(const QString& id, qint64 offset, qint64 expected)
+QByteArray NoteStorage::read(const QString& id, qint64 offset, qint64 expected, bool* complete)
 {
     trace::Scope observed(trace::Step::Load);
     if (offset < 0 || offset >= expected)
@@ -144,6 +146,8 @@ QByteArray NoteStorage::read(const QString& id, qint64 offset, qint64 expected)
     auto chunk = file.read(size);
     if (chunk.size() != size)
         throw std::runtime_error("Could not read encrypted file");
+    if (complete)
+        *complete = offset + size == expected;
     return chunk;
 }
 

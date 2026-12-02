@@ -2,6 +2,7 @@
 /build/
 /dist/
 /SecureNote.exe
+/SecureNote-Dashboard.exe
 /project_02_report/
 *.zip
 *.sqlite*

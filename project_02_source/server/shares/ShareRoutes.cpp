@@ -1,4 +1,5 @@
 #include "server/application/RequestTrace.hpp"
+#include "server/application/OperatorActivity.hpp"
 #include "ShareRoutes.hpp"
 #include "Shares.hpp"
 #include "server/auth/Accounts.hpp"
@@ -61,7 +62,8 @@ void route(const char* path, std::shared_ptr<ShareWorkers> workers, Operation op
     drogon::app().registerHandler(path, [workers, operation](const Request& request, Reply&& reply) {
         const auto respond = std::make_shared<Reply>(std::move(reply));
         const auto task = [request, respond, operation] {
-            trace::RequestTrace observed(request->getHeader(trace::requestHeader) == "1");
+            telemetry::Activity activity(request);
+            trace::RequestTrace observed(true);
             drogon::HttpResponsePtr response;
             try {
                 const auto body = request->getJsonObject();
@@ -76,7 +78,9 @@ void route(const char* path, std::shared_ptr<ShareWorkers> workers, Operation op
                 response->setStatusCode(drogon::k500InternalServerError);
             }
             response->addHeader("cache-control", "no-store");
-            attachTrace(response, observed);
+            activity.finish(static_cast<int>(response->statusCode()), observed);
+            if (request->getHeader(trace::requestHeader) == "1")
+                attachTrace(response, observed);
             (*respond)(response);
         };
         if (!workers->pool.tryStart(task)) {
@@ -93,10 +97,12 @@ void registerShareRoutes(std::shared_ptr<Accounts> accounts, std::shared_ptr<Sha
 {
     const auto workers = std::make_shared<ShareWorkers>();
     route("/api/v1/shares/create", workers, [accounts, shares](const Request& request, const Json::Value& body) {
+        const auto recipient = field(body, "recipient", true);
         shares->create(userFor(*accounts, request, false),
                        {field(body, "id"), field(body, "note"), field(body, "recipient", true),
                         decode(body, "capability"), decode(body, "envelope"), field(body, "password", true).toUtf8(),
                         number(body, "expires"), number(body, "limit")});
+        telemetry::Activity::recipient(recipient);
         return drogon::HttpResponse::newHttpJsonResponse(Json::Value(Json::objectValue));
     });
     route("/api/v1/shares/redeem", workers, [accounts, shares](const Request& request, const Json::Value& body) {
@@ -104,6 +110,8 @@ void registerShareRoutes(std::shared_ptr<Accounts> accounts, std::shared_ptr<Sha
                                           userFor(*accounts, request, true), field(body, "password", true).toUtf8(),
                                           QDateTime::currentSecsSinceEpoch());
         Json::Value result;
+        telemetry::Activity::publicVisitor();
+        telemetry::Activity::sender(grant.ownerId);
         result["id"] = grant.noteId.toStdString();
         result["size"] = static_cast<Json::Int64>(grant.size);
         result["metadata"] = grant.metadata.toBase64().toStdString();
@@ -115,8 +123,11 @@ void registerShareRoutes(std::shared_ptr<Accounts> accounts, std::shared_ptr<Sha
         const auto user = userFor(*accounts, request, true);
         const auto ticket = decode(body, "ticket");
         const auto id = shares->authorizeDownload(ticket, user);
-        const auto data = notes->readSharedChunk(id, number(body, "offset"));
+        bool complete = false;
+        const auto data = notes->readSharedChunk(id, number(body, "offset"), &complete);
         shares->authorizeDownload(ticket, user);
+        telemetry::Activity::publicVisitor();
+        telemetry::Activity::transferComplete(complete);
         auto response = drogon::HttpResponse::newHttpResponse();
         response->setContentTypeCode(drogon::CT_APPLICATION_OCTET_STREAM);
         response->setBody(data.toStdString());

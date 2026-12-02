@@ -6,6 +6,7 @@
 #include "discovery/Discovery.hpp"
 
 class QAction;
+class QCheckBox;
 class QLineEdit;
 class QLabel;
 class QPushButton;
@@ -25,7 +26,10 @@ private:
     QString vaultPath(const QByteArray& pin, const QString& username) const;
     QByteArray verifiedPin() const;
     void manageVault(bool restore);
-    void authenticate(bool registering, bool restoring = false);
+    void authenticate(bool registering, bool restoring = false, QString registrationPassword = {});
+    void registerAccount();
+    QString credentialsPath() const;
+    void forgetCredentials();
     void openNotes(const QString& vault);
     void enableAuthentication(bool enabled);
 
@@ -33,9 +37,11 @@ private:
     QLineEdit* fingerprint_;
     QLineEdit* username_;
     QLineEdit* password_;
+    QCheckBox* rememberCredentials_;
     QLabel* status_;
     QPushButton* register_;
     QPushButton* login_;
+    QPushButton* shared_;
     QAction* resume_;
     ServerProcess server_;
     Discovery discovery_;

@@ -16,7 +16,7 @@ Bản Release dùng nguồn Qt Base 6.11.0, vcpkg baseline d015e31e90838a4c9dfa3
 3. Chạy CMake với preset windows-release và trỏ VCPKG_INSTALLED_DIR tới thư mục vcpkg đã cài Qt thay đổi. Dùng build directory mới để cache CMake nhận thư viện mới, sau đó build target SecureNote. Có thể dùng lệnh dưới đây từ Developer Command Prompt x64 sau khi đã cài các gói.
 ```bat
 cmake --preset windows-release -S project_02_source -B D:\SecureNote-Build\build\relink -DVCPKG_INSTALLED_DIR=D:/SecureNote-Build/vcpkg/installed
-cmake --build D:\SecureNote-Build\build\relink --target SecureNote
+cmake --build D:\SecureNote-Build\build\relink --target SecureNote SecureNote-Dashboard
 ```
 4. Khởi động EXE tạo lại và kiểm tra hành vi thay đổi của Qt. Mã nguồn ứng dụng và công thức build đi kèm cho phép bản phân phối được dựng lại với thư viện Qt khác tương thích.
 

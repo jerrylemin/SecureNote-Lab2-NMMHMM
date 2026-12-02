@@ -39,6 +39,7 @@ Operation describe(trace::Step step)
     case Nonce: return {"Tính nonce riêng cho khối tệp", {Aes}};
     case ExpiredLink: return {"Liên kết hết hạn theo thời gian máy chủ trả về", {Url,Access}};
     case PinCheck: return {"Đối chiếu fingerprint SHA-256 của kết nối TLS", {Tls}};
+    case TransferResult: return {"Kết quả truyền tệp", {A}};
     default: return {};
     }
 }

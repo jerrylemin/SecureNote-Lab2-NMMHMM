@@ -1,5 +1,8 @@
 #include "telemetry/Trace.hpp"
+#include "telemetry/DashboardProtocol.hpp"
+#include <QUuid>
 #include <QElapsedTimer>
+#include <QVariant>
 #include "ApiClient.hpp"
 
 #include <QCryptographicHash>
@@ -55,6 +58,12 @@ ApiClient::ApiClient(QUrl endpoint, QByteArray fingerprint, QObject* parent)
         restoreSession(refreshToken_, [](int, const QByteArray&, const QString&) {});
     });
 
+    heartbeatTimer_.setInterval(15000);
+    connect(&heartbeatTimer_, &QTimer::timeout, this, [this] {
+        send("POST", QString::fromLatin1(telemetry::heartbeatPath), "{}", "application/json",
+             [](int, const QByteArray&, const QString&) {});
+    });
+
     connect(&network_, &QNetworkAccessManager::sslErrors, this, [this](QNetworkReply* reply,
                                                                         const QList<QSslError>& errors) {
         // Chỉ thay thế xác thực CA/tên máy bằng pin SHA-256 đã được xác nhận từ nguồn độc lập.
@@ -67,6 +76,7 @@ ApiClient::ApiClient(QUrl endpoint, QByteArray fingerprint, QObject* parent)
         reply->ignoreSslErrors(errors);
     });
     connect(&network_, &QNetworkAccessManager::encrypted, this, [this](QNetworkReply* reply) {
+        const trace::Flow flow(reply->property("dashboardFlow").toULongLong());
         trace::Scope observed(trace::Step::PinCheck);
         if (!matchesPin(reply->sslConfiguration().peerCertificate(), fingerprint_)) {
             observed.failed();
@@ -76,7 +86,7 @@ ApiClient::ApiClient(QUrl endpoint, QByteArray fingerprint, QObject* parent)
 }
 
 QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, const QByteArray& body,
-                     const QByteArray& type, Finished finished, QObject* receiver)
+                     const QByteArray& type, Finished finished, QObject* receiver, quint64 flow)
 {
     auto target = endpoint_;
     const QUrl resource(path);
@@ -99,7 +109,36 @@ QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, co
 
     const bool recipient = resource.path() == QStringLiteral("/api/v1/shares/redeem")
         || resource.path() == QStringLiteral("/api/v1/shares/chunk");
-    const bool observed = trace::subscribed();
+    if (!flow)
+        flow = trace::newFlow();
+    const trace::Flow traceContext(flow);
+    static const auto clientId = QUuid::createUuid().toByteArray(QUuid::Id128);
+    const bool heartbeat = resource.path() == QString::fromLatin1(telemetry::heartbeatPath);
+    if (!heartbeat) {
+        const auto correlation = clientId + '-' + QByteArray::number(flow);
+        request.setRawHeader(telemetry::correlationHeader, correlation);
+        const auto stages = trace::takeClientSteps(flow);
+        if (!stages.isEmpty() && !accessToken_.isEmpty())
+            request.setRawHeader(telemetry::clientStepsHeader, stages);
+        QString activity;
+        const auto apiPath = resource.path();
+        if (apiPath == QStringLiteral("/api/v1/notes") && method == "POST")
+            activity = tr("Tải tệp lên");
+        else if (apiPath == QStringLiteral("/api/v1/notes/chunk"))
+            activity = method == "GET" ? tr("Tải tệp về") : tr("Tải tệp lên");
+        else if (recipient)
+            activity = tr("Tải ghi chú được chia sẻ");
+        else if (apiPath == QStringLiteral("/api/v1/shares/create"))
+            activity = tr("Chia sẻ ghi chú");
+        else if (apiPath == QStringLiteral("/api/v1/notes/metadata"))
+            activity = tr("Cập nhật ghi chú");
+        else if (apiPath == QStringLiteral("/api/v1/notes/restore"))
+            activity = tr("Khôi phục ghi chú");
+        else if (method == "DELETE")
+            activity = tr("Xóa ghi chú");
+        trace::identifyFlow(flow, activity, QString::fromLatin1(correlation));
+    }
+    const bool observed = !heartbeat && trace::subscribed();
     QElapsedTimer elapsed;
     if (observed) {
         request.setRawHeader(trace::requestHeader, "1");
@@ -107,6 +146,7 @@ QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, co
         trace::record(recipient ? trace::Step::RecipientRequest : trace::Step::Request, trace::State::Running);
     }
     auto* reply = network_.sendCustomRequest(request, method, body);
+    reply->setProperty("dashboardFlow", QVariant::fromValue(flow));
     const auto route = resource.path();
     constexpr qint64 block = 1024 * 1024;
     const qint64 limit = method == "GET" && route == QStringLiteral("/api/v1/notes") ? 24 * block : block;
@@ -122,8 +162,9 @@ QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, co
             reply->abort();
     });
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, method, route, collect, buffered, observed, recipient, elapsed, guard = QPointer<QObject>(receiver ? receiver : this),
+            [this, reply, method, route, collect, buffered, observed, recipient, elapsed, flow, guard = QPointer<QObject>(receiver ? receiver : this),
              finished = std::move(finished)] {
+        const trace::Flow context(flow);
         const bool withinLimit = collect();
         const auto status = withinLimit ? reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() : 0;
         if (observed) {
@@ -179,10 +220,13 @@ void ApiClient::setTokens(QByteArray access, QByteArray refresh)
     sodium_memzero(refreshToken_.data(), static_cast<size_t>(refreshToken_.size()));
     accessToken_ = std::move(access);
     refreshToken_ = std::move(refresh);
-    if (refreshToken_.isEmpty())
+    if (refreshToken_.isEmpty()) {
         refreshTimer_.stop();
-    else
+        heartbeatTimer_.stop();
+    } else {
         refreshTimer_.start();
+        heartbeatTimer_.start();
+    }
 }
 
 ApiClient::~ApiClient()

@@ -50,10 +50,10 @@ void showFailure(QWidget& window, const QString& message)
     QMessageBox::warning(&window, QObject::tr("Chia sẻ ghi chú"), message);
 }
 
-void post(QWidget& window, ApiClient& api, QString path, QJsonObject data, ApiClient::Finished done)
+void post(QWidget& window, ApiClient& api, QString path, QJsonObject data, ApiClient::Finished done, quint64 flow = 0)
 {
     api.send("POST", path, QJsonDocument(data).toJson(QJsonDocument::Compact), "application/json",
-             std::move(done), &window);
+             std::move(done), &window, flow);
 }
 
 bool confirmFingerprint(QWidget& window, const QString& label, QByteArrayView key)
@@ -65,9 +65,10 @@ bool confirmFingerprint(QWidget& window, const QString& label, QByteArrayView ke
 }
 
 void submitShare(QWidget& window, ApiClient& api, const QString& vault, const QJsonObject& note,
-                 QJsonObject draft, const QJsonObject& recipient)
+                 QJsonObject draft, const QJsonObject& recipient, quint64 flow)
 {
     try {
+        const trace::Flow context(flow);
         const auto noteId = note.value("id").toString();
         const Secret identity{loadIdentity(vault)};
         const Secret key{unwrapKey(QByteArrayView(identity.bytes).first(32), bytes(note, "ownerKey"), noteContext(noteId))};
@@ -109,7 +110,7 @@ void submitShare(QWidget& window, ApiClient& api, const QString& vault, const QJ
             QApplication::clipboard()->setText(url);
             QMessageBox::information(&window, QObject::tr("Liên kết đã tạo"),
                                      QObject::tr("Đã sao chép liên kết vào clipboard."));
-        });
+        }, flow);
     } catch (const std::exception& error) {
         showFailure(window, QObject::tr(error.what()));
     }
@@ -145,18 +146,20 @@ void shareNote(QWidget& window, ApiClient& api, const QString& vault, const QJso
         return;
     const QJsonObject draft{{"expires", QDateTime::currentSecsSinceEpoch() + minutes * 60},
                             {"limit", visits}, {"password", password}};
+    const auto flow = trace::newFlow();
+    trace::identifyFlow(flow, QObject::tr("Chia sẻ ghi chú"), {}, recipient);
     if (recipient.trimmed().isEmpty()) {
-        submitShare(window, api, vault, note, draft, {});
+        submitShare(window, api, vault, note, draft, {}, flow);
         return;
     }
     post(window, api, QStringLiteral("/api/v1/users/identity"), {{"username", recipient.trimmed()}},
-         [&window, &api, vault, note, draft](int status, const QByteArray& body, const QString& error) {
+         [&window, &api, vault, note, draft, flow](int status, const QByteArray& body, const QString& error) {
         const auto identity = QJsonDocument::fromJson(body).object();
         if (status == 200 && !identity.isEmpty())
-            submitShare(window, api, vault, note, draft, identity);
+            submitShare(window, api, vault, note, draft, identity, flow);
         else
             showFailure(window, error.isEmpty() ? QObject::tr("Máy chủ trả về danh tính không hợp lệ.") : error);
-    });
+    }, flow);
 }
 
 void openShare(QWidget& window, ApiClient& api, const QString& vault)
@@ -167,7 +170,9 @@ void openShare(QWidget& window, ApiClient& api, const QString& vault)
     if (!ok)
         return;
     try {
+        const auto flow = trace::newFlow();
         const auto parse = [&] {
+            const trace::Flow context(flow);
             trace::Scope observed(trace::Step::ParseLink);
             return parseShareLink(api.endpoint(), url.trimmed());
         };
@@ -181,7 +186,7 @@ void openShare(QWidget& window, ApiClient& api, const QString& vault)
         const QJsonObject request{{"id", link.id}, {"capability", base64(link.capability)}, {"password", password}};
         // Chỉ capability đi qua HTTPS. Bí mật fragment được giữ trong client.
         post(window, api, QStringLiteral("/api/v1/shares/redeem"), request,
-             [&window, &api, vault, link = std::move(link)](int status, const QByteArray& body, const QString& error) mutable {
+             [&window, &api, vault, flow, link = std::move(link)](int status, const QByteArray& body, const QString& error) mutable {
             const Secret fragment{std::move(link.secret)};
             if (status != 200) {
                 showFailure(window, error);
@@ -213,12 +218,12 @@ void openShare(QWidget& window, ApiClient& api, const QString& vault)
                         QMessageBox::information(&window, QObject::tr("Chia sẻ ghi chú"), QObject::tr("Đã lưu tệp đã xác thực."));
                     else
                         showFailure(window, message);
-                }, &window);
+                }, &window, flow);
                 transfer->downloadShared(destination, grant, std::move(key.bytes));
             } catch (const std::exception& exception) {
                 showFailure(window, QObject::tr(exception.what()));
             }
-        });
+        }, flow);
     } catch (const std::exception& error) {
         showFailure(window, QObject::tr(error.what()));
     }

@@ -18,7 +18,7 @@ class ApiClient;
 class NoteTransfer : public QObject {
 public:
     using Done = std::function<void(QString error)>;
-    NoteTransfer(ApiClient& api, Done done, QObject* parent);
+    NoteTransfer(ApiClient& api, Done done, QObject* parent, quint64 flow = 0);
     ~NoteTransfer() override;
     void cancel();
     void setProgress(std::function<void(int)> progress) { progress_ = std::move(progress); }
@@ -37,6 +37,7 @@ private:
     void finish(QString error);
 
     ApiClient& api_;
+    const quint64 flow_;
     Done done_;
     std::function<void(int)> progress_;
     QPointer<QNetworkReply> pending_;

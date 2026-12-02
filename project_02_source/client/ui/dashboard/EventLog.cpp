@@ -1,7 +1,7 @@
 #include "Diagram.hpp"
 
 namespace sn::dashboard {
-void append(QListWidget& log, const trace::Event& event)
+QString eventText(const trace::Event& event)
 {
     const auto state = event.state == trace::State::Running ? QStringLiteral("Đang xử lý")
         : event.state == trace::State::Success ? QStringLiteral("Thành công") : QStringLiteral("Thất bại");
@@ -12,9 +12,7 @@ void append(QListWidget& log, const trace::Event& event)
         message += QStringLiteral(" · %1%").arg(event.progress);
     else if (event.state != trace::State::Running)
         message += QStringLiteral(" · %1 ms").arg(event.elapsed);
-    if (log.count() >= 400)
-        delete log.takeItem(0);
-    auto* item = new QListWidgetItem(message, &log);
-    item->setForeground(color(event.state));
+    return message;
 }
+
 }

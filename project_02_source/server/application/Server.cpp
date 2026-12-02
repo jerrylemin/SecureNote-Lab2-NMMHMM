@@ -1,4 +1,5 @@
 #include "Server.hpp"
+#include "OperatorPipe.hpp"
 #include "server/database/Database.hpp"
 #include "server/auth/Accounts.hpp"
 #include "server/auth/AuthRoutes.hpp"
@@ -15,6 +16,7 @@
 #include <QFileInfo>
 #include <drogon/drogon.h>
 #include <stdexcept>
+#include <thread>
 #include "launcher/StopEvent.hpp"
 
 int runServer(int argc, char** argv)
@@ -96,6 +98,13 @@ int runServer(int argc, char** argv)
             }
             reply(drogon::HttpResponse::newHttpJsonResponse(health));
         }, {drogon::Get});
+    sn::telemetry::OperatorPipe operatorPipe(database);
+    std::jthread operatorWorker([&operatorPipe](std::stop_token stop) {
+        while (!stop.stop_requested()) {
+            operatorPipe.poll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    });
     const auto eventName = parser.value("stop-event");
     if (!eventName.isEmpty()) {
         auto event = std::make_shared<sn::StopEvent>(eventName, false);

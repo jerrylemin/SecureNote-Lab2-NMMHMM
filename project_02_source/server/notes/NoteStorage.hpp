@@ -23,9 +23,9 @@ class NoteStorage {
 public:
     NoteStorage(QString database, QString directory, qint64 limitMiB = 1024);
     void create(const QString& owner, const NoteDraft& draft);
-    qint64 writeChunk(const QString& owner, const QString& id, qint64 offset, QByteArrayView bytes);
-    QByteArray readChunk(const QString& owner, const QString& id, qint64 offset);
-    QByteArray readSharedChunk(const QString& authorizedId, qint64 offset);
+    qint64 writeChunk(const QString& owner, const QString& id, qint64 offset, QByteArrayView bytes, bool* complete = nullptr);
+    QByteArray readChunk(const QString& owner, const QString& id, qint64 offset, bool* complete = nullptr);
+    QByteArray readSharedChunk(const QString& authorizedId, qint64 offset, bool* complete = nullptr);
     QList<NoteEntry> list(const QString& owner, bool trash = false);
     void rename(const QString& owner, const QString& id, QByteArrayView metadata);
     void purge(const QString& owner, const QString& id);
@@ -35,7 +35,7 @@ public:
 private:
     void recoverPurges();
     void recoverFiles();
-    QByteArray read(const QString& id, qint64 offset, qint64 expected);
+    QByteArray read(const QString& id, qint64 offset, qint64 expected, bool* complete);
     QString path(const QString& id, bool staging) const;
     QString database_;
     QString directory_;

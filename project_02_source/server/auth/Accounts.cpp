@@ -1,3 +1,4 @@
+#include "server/application/OperatorActivity.hpp"
 #include "telemetry/Trace.hpp"
 #include "Accounts.hpp"
 #include "crypto/AesGcm.hpp"
@@ -69,6 +70,7 @@ QString Accounts::registerUser(const Credentials& credentials, QByteArrayView ag
         throw std::invalid_argument("Username is unavailable");
     if (result != SQLITE_DONE)
         throw std::runtime_error("Could not register user");
+    telemetry::Activity::identify(id);
     return id;
 }
 
@@ -105,7 +107,10 @@ Tokens Accounts::login(const Credentials& credentials)
     if (sqlite3_step(query.get()) != SQLITE_ROW)
         throw std::invalid_argument("Credentials changed during login");
     finish(query.get());
-    return {issueAccessToken({id, session, time + accessLifetime}, signingKey_), refresh};
+    const auto access = issueAccessToken({id, session, time + accessLifetime}, signingKey_);
+    telemetry::Activity::identify(id);
+    telemetry::Activity::presence(id, session, true);
+    return {access, refresh};
 }
 
 Tokens Accounts::refresh(QByteArrayView old)
@@ -124,9 +129,12 @@ Tokens Accounts::refresh(QByteArrayView old)
         throw std::invalid_argument("Invalid or expired refresh token");
     if (result != SQLITE_ROW)
         throw std::runtime_error("Could not rotate refresh token");
-    const auto access = issueAccessToken({readText(query.get(), 0), readText(query.get(), 1),
-                                         time + accessLifetime}, signingKey_);
+    const auto id = readText(query.get(), 0);
+    const auto session = readText(query.get(), 1);
+    const auto access = issueAccessToken({id, session, time + accessLifetime}, signingKey_);
     finish(query.get());
+    telemetry::Activity::identify(id);
+    telemetry::Activity::presence(id, session, true);
     return {access, refresh};
 }
 
@@ -142,6 +150,8 @@ QString Accounts::authenticate(QByteArrayView access)
     bindTime(query.get(), 3, time);
     if (sqlite3_step(query.get()) != SQLITE_ROW)
         throw std::invalid_argument("Invalid or revoked session");
+    telemetry::Activity::identify(claims.userId);
+    telemetry::Activity::presence(claims.userId, claims.sessionId, true);
     return claims.userId;
 }
 
@@ -242,5 +252,7 @@ void Accounts::logout(QByteArrayView access)
     bindText(query.get(), 1, claims.sessionId);
     bindText(query.get(), 2, claims.userId);
     finish(query.get());
+    telemetry::Activity::identify(claims.userId);
+    telemetry::Activity::presence(claims.userId, claims.sessionId, false);
 }
 }

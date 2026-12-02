@@ -1,4 +1,4 @@
-#define AppVersion "1.2.0"
+#define AppVersion "1.3.0"
 [Setup]
 AppId={{4D68C29D-9584-477A-8FC7-5AC5F328394E}
 AppName=SecureNote
@@ -18,5 +18,8 @@ UninstallDisplayIcon={app}\SecureNote.exe
 [Files]
 Source: "D:\SecureNote-Build\output\SecureNote.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+Source: "D:\SecureNote-Build\output\SecureNote-Dashboard.exe"; DestDir: "{app}"; Flags: ignoreversion
+
 [Icons]
 Name: "{userprograms}\SecureNote"; Filename: "{app}\SecureNote.exe"
+Name: "{userprograms}\SecureNote Global Live Dashboard"; Filename: "{app}\SecureNote-Dashboard.exe"

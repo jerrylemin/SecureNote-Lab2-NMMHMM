@@ -1,5 +1,7 @@
 #include "Dashboard.hpp"
 #include "Diagram.hpp"
+#include "Replay.hpp"
+#include "OperationHistory.hpp"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -9,6 +11,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 
 namespace sn::dashboard {
@@ -26,6 +29,11 @@ public:
         auto* clear = new QPushButton(tr("Xóa lịch sử"), this);
         auto* fit = new QPushButton(tr("Vừa khung"), this);
         pause->setCheckable(true);
+        auto* live = new QPushButton(tr("Live Mode"), this);
+        auto* mode = new QLabel(tr("Live Mode"), this);
+        live->hide();
+        controls->addWidget(mode);
+        controls->addWidget(live);
         controls->addWidget(pause);
         controls->addWidget(clear);
         controls->addWidget(fit);
@@ -34,13 +42,17 @@ public:
         auto* splitter = new QSplitter(Qt::Vertical, this);
         auto* diagram = new Diagram(this);
         view_ = new View(diagram);
-        auto* log = new QListWidget(splitter);
+        auto* panels = new QStackedWidget(splitter);
+        auto* log = new OperationHistory(panels);
+        auto* replay = new Replay(*diagram, panels);
+        panels->addWidget(log);
+        panels->addWidget(replay);
         log->setMinimumHeight(148);
         log->setAccessibleName(tr("Nhật ký sự kiện"));
         splitter->insertWidget(0, view_);
         splitter->setStretchFactor(0, 1);
         layout->addWidget(splitter, 1);
-        auto* details = new QLabel(tr("Cuộn để zoom, kéo nền để di chuyển, chọn node để xem chi tiết."), this);
+        auto* details = new QLabel(tr("Chọn một dòng rồi nhấn Chi tiết hoặc nhấp đôi để phát lại."), this);
         details->setWordWrap(true);
         layout->addWidget(details);
         connect(diagram, &QGraphicsScene::selectionChanged, details, [diagram, details] {
@@ -57,9 +69,52 @@ public:
             pause->setText(paused ? tr("Tiếp tục") : tr("Tạm dừng"));
             monitor_->pause(paused);
         });
-        connect(clear, &QPushButton::clicked, monitor_, &Monitor::clear);
+        returnLive_ = [=, this] {
+            replay->reset();
+            monitor_->setReplay(false);
+            diagram->showLive();
+            panels->setCurrentWidget(log);
+            mode->setText(tr("Live Mode"));
+            details->setText(tr("Chọn một dòng rồi nhấn Chi tiết hoặc nhấp đôi để phát lại."));
+            live->hide();
+            pause->show();
+        };
+        connect(live, &QPushButton::clicked, this, [this] { returnLive_(); });
+        log->openDetails = [=, this](const QString& selected) {
+            const auto id = selected.toULongLong();
+            auto events = monitor_->flow(id);
+            if (events.isEmpty()) {
+                details->setText(tr("Luồng này đã hết thời gian lưu trong bộ nhớ."));
+                return;
+            }
+            monitor_->setReplay(true);
+            mode->setText(tr("Replay Mode"));
+            details->setText(tr("Chọn một bước trong danh sách hoặc chọn node trên sơ đồ."));
+            live->show();
+            pause->hide();
+            panels->setCurrentWidget(replay);
+            replay->load(std::move(events), monitor_->truncated(id));
+        };
+        connect(clear, &QPushButton::clicked, this, [this] {
+            returnLive_();
+            monitor_->clear();
+        });
         connect(fit, &QPushButton::clicked, this, [this] { fitView(); });
         pause_ = pause;
+    }
+
+    void beginSession(const QString& account)
+    {
+        monitor_->setAccount(account);
+        monitor_->start();
+        monitor_->pause(true);
+    }
+
+    void endSession()
+    {
+        close();
+        monitor_->stop();
+        monitor_->clear();
     }
 
     void begin()
@@ -72,15 +127,15 @@ public:
         activateWindow();
         if (!wasVisible) {
             pause_->setChecked(false);
-            monitor_->start();
+            monitor_->pause(false);
             fitView();
         }
     }
 protected:
     void closeEvent(QCloseEvent* event) override
     {
-        monitor_->stop();
-        monitor_->clear();
+        monitor_->pause(true);
+        returnLive_();
         QWidget::closeEvent(event);
     }
 private:
@@ -88,18 +143,27 @@ private:
     View* view_;
     Monitor* monitor_;
     QPushButton* pause_;
+    std::function<void()> returnLive_;
 };
 
 QPointer<Window> dashboardWindow;
 }
 
-void open(QWidget& anchor)
+void beginSession(const QString& account)
 {
     auto& dashboard = dashboardWindow;
     if (!dashboard) {
         dashboard = new Window;
         QObject::connect(qApp, &QCoreApplication::aboutToQuit, dashboard, &QObject::deleteLater);
     }
+    dashboard->beginSession(account);
+}
+
+void open(QWidget& anchor, const QString& account)
+{
+    if (!dashboardWindow)
+        beginSession(account);
+    auto& dashboard = dashboardWindow;
     if (!dashboard->isVisible()) {
         const auto available = anchor.screen()->availableGeometry();
         const int width = qMin(available.width() - 420,
@@ -112,6 +176,12 @@ void open(QWidget& anchor)
         dashboard->setGeometry(right+8, top, available.width()-width-24, height);
     }
     dashboard->begin();
+}
+
+void closePersonal()
+{
+    if (dashboardWindow)
+        dashboardWindow->endSession();
 }
 
 void alignWithOpenDashboard(QWidget& anchor)

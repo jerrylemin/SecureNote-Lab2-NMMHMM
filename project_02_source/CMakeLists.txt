@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(SecureNote VERSION 1.2.0 LANGUAGES CXX RC)
+project(SecureNote VERSION 1.3.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,12 +48,16 @@ target_include_directories(securenote_storage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(securenote_storage PUBLIC Qt6::Core
     PRIVATE securenote_crypto unofficial-sodium::sodium Crypt32 unofficial::sqlite3::sqlite3)
 
+add_library(securenote_operator STATIC server/application/OperatorActivity.cpp server/application/OperatorPipe.cpp)
+target_link_libraries(securenote_operator PUBLIC securenote_storage Drogon::Drogon
+    PRIVATE unofficial::sqlite3::sqlite3 Advapi32)
+
 add_library(securenote_accounts STATIC
     server/auth/Accounts.cpp
     server/shares/Shares.cpp
 )
 target_link_libraries(securenote_accounts PUBLIC securenote_storage securenote_auth_crypto securenote_crypto
-    PRIVATE unofficial::sqlite3::sqlite3)
+    PRIVATE unofficial::sqlite3::sqlite3 securenote_operator)
 
 add_library(securenote_note_codec STATIC
     client/notes/NoteCodec.cpp
@@ -72,7 +76,7 @@ add_library(securenote_http STATIC
     launcher/StopEvent.cpp
 )
 target_link_libraries(securenote_http PUBLIC securenote_accounts
-    PRIVATE Drogon::Drogon unofficial-sodium::sodium)
+    PRIVATE Drogon::Drogon unofficial-sodium::sodium securenote_operator)
 
 qt_add_executable(SecureNote WIN32
     main.cpp
@@ -97,6 +101,12 @@ qt_add_executable(SecureNote WIN32
     client/ui/ShareDialogs.cpp
     client/ui/ShareStatus.cpp
     client/ui/dashboard/Dashboard.cpp
+
+)
+target_link_libraries(SecureNote PRIVATE Qt6::Widgets Qt6::Network
+    securenote_http securenote_note_codec securenote_windows_preview OpenSSL::Crypto unofficial-sodium::sodium)
+
+add_library(securenote_dashboard STATIC
     client/ui/dashboard/Nodes.cpp
     client/ui/dashboard/Connections.cpp
     client/ui/dashboard/Animations.cpp
@@ -104,9 +114,19 @@ qt_add_executable(SecureNote WIN32
     client/ui/dashboard/EventLog.cpp
     client/ui/dashboard/Layout.cpp
     client/ui/dashboard/Rendering.cpp
+    client/ui/dashboard/Replay.cpp
+    client/ui/dashboard/OperationHistory.cpp
 )
-target_link_libraries(SecureNote PRIVATE Qt6::Widgets Qt6::Network
-    securenote_http securenote_note_codec securenote_windows_preview OpenSSL::Crypto unofficial-sodium::sodium)
+target_link_libraries(securenote_dashboard PUBLIC Qt6::Widgets securenote_trace)
+target_link_libraries(SecureNote PRIVATE securenote_dashboard)
+
+qt_add_executable(SecureNote-Dashboard WIN32
+    global_dashboard/main.cpp
+    global_dashboard/DashboardWindow.cpp
+    client/ui/Appearance.cpp
+    global_dashboard/SecureNote-Dashboard.rc
+)
+target_link_libraries(SecureNote-Dashboard PRIVATE securenote_dashboard Qt6::Network)
 
 include(CTest)
 if(BUILD_TESTING)

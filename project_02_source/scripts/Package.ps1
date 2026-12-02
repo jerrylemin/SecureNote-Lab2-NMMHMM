@@ -12,6 +12,8 @@ $env:TEMP = $temp
 $env:TMP = $temp
 $report = Join-Path $output 'project_02_report\SecureNote_Report.pdf'
 $binary = Join-Path $workspaceRoot 'SecureNote.exe'
+$dashboard = Join-Path $workspaceRoot 'SecureNote-Dashboard.exe'
+if (!(Test-Path -LiteralPath $dashboard -PathType Leaf)) { throw 'Dashboard executable is missing.' }
 if (!(Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'Release executable is missing.' }
 if (!(Test-Path -LiteralPath $report -PathType Leaf)) { throw 'Submission report is missing.' }
 
@@ -21,6 +23,9 @@ $archive = Join-Path $output ($SubmissionName + '.zip')
 $draft = Join-Path $temp ([guid]::NewGuid().ToString() + '.zip')
 $zip = [System.IO.Compression.ZipFile]::Open($draft, 'Create')
 try {
+    foreach ($app in $binary, $dashboard) {
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $app, ('bin/' + [IO.Path]::GetFileName($app))) | Out-Null
+    }
     foreach ($folder in 'project_02_source', 'project_02_test') {
         $source = Join-Path $workspaceRoot $folder
         $files = Get-ChildItem -LiteralPath $source -Recurse -File |
@@ -50,14 +55,14 @@ try {
 $verify = [System.IO.Compression.ZipFile]::OpenRead($draft)
 try {
     foreach ($required in 'project_02_source/CMakeLists.txt', 'project_02_test/test.bat',
-                          'project_02_report/SecureNote_Report.pdf') {
+                          'project_02_report/SecureNote_Report.pdf', 'bin/SecureNote.exe', 'bin/SecureNote-Dashboard.exe') {
         if ($null -eq $verify.GetEntry($required)) { throw "ZIP entry missing: $required" }
     }
 } finally {
     $verify.Dispose()
 }
 Move-Item -LiteralPath $draft -Destination $archive -Force
-Copy-Item -LiteralPath $binary -Destination (Join-Path $output 'SecureNote.exe') -Force
+Copy-Item -LiteralPath $binary, $dashboard -Destination $output -Force
 function Write-Checksum([string] $Path) {
     $hash = [Security.Cryptography.SHA256]::Create()
     $file = [IO.File]::OpenRead($Path)
@@ -70,7 +75,7 @@ function Write-Checksum([string] $Path) {
     }
 }
 $checksums = Join-Path $output 'SHA256SUMS.txt'
-@(Write-Checksum (Join-Path $output 'SecureNote.exe'); Write-Checksum $archive) |
+@(Write-Checksum (Join-Path $output 'SecureNote.exe'); Write-Checksum (Join-Path $output 'SecureNote-Dashboard.exe'); Write-Checksum $archive) |
     Set-Content -LiteralPath $checksums -Encoding ASCII
 $localCompiler = Join-Path $buildRoot 'dependencies\InnoSetup\ISCC.exe'
 $compilerPath = if (Test-Path -LiteralPath $localCompiler -PathType Leaf) {

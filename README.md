@@ -2,7 +2,7 @@
 
 Ứng dụng C++20 và Qt Widgets để mã hóa tệp trên máy người dùng, lưu ciphertext trên máy chủ HTTPS và chia sẻ bằng liên kết có hạn. Xem [ma trận yêu cầu](docs/REQUIREMENTS_MATRIX.md) và [tiến độ kiểm thử](PROGRESS.md) để biết mức xác minh của checkout này.
 
-Tải bản [SecureNote v1.2.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.2.0), gồm EXE độc lập, installer, checksum và tài liệu relink.
+Tải bản [SecureNote v1.3.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.3.0), gồm EXE độc lập, installer, checksum và tài liệu relink.
 
 ## Build trên Windows x64
 
@@ -39,6 +39,8 @@ Bật dashboard trước khi đăng ký hoặc đăng nhập. Sau đó tải m�
 
 Màu xám biểu thị node chưa hoạt động, vàng biểu thị đang xử lý, xanh lá biểu thị thành công và đỏ biểu thị thất bại. Dashboard chạy trong SecureNote.exe. Đóng cửa sổ dừng thu thập mới, animation và rendering.
 
+Để xem lại, chọn một dòng nhật ký. **Replay Mode** hiển thị các node, đường kết nối và danh sách bước đã ghi của cùng thao tác. Chọn một bước để xem đường đi, thời gian và kết quả. Có thể tạm dừng, phát lại từ đầu hoặc đổi tốc độ từ 0,5× đến 4×. Nhấn **Live Mode** để quay lại nhật ký đang cập nhật. Khi chọn một luồng còn chạy, Replay hiển thị các bước đã có tại thời điểm chọn.
+
 ## Kiểm thử và đóng gói
 
 test.bat chạy GoogleTest và bài kiểm thử tích hợp HTTPS trên một máy. Nghiệm thu vật lý dùng quy trình trong hướng dẫn LAN. Khi có EXE Release và báo cáo hoàn chỉnh tại D:\SecureNote-Build\output\project_02_report, package.bat nhận tên ZIP theo thứ tự MSSV và ghi sản phẩm vào D:\SecureNote-Build\output. Nếu có ISCC, script tạo thêm installer.
@@ -51,3 +53,27 @@ test.bat chạy GoogleTest và bài kiểm thử tích hợp HTTPS trên một m
 - [API](docs/API.md)
 - [Hướng dẫn nghiệm thu LAN](docs/LAN_GUIDE.md)
 - [Thư viện và phân phối](docs/THIRD_PARTY.md)
+
+### Điều khiển cửa sổ kết nối
+
+Nhấn Enter trong các ô đăng nhập để gửi yêu cầu. **Đăng ký** mở hộp thoại riêng có ô xác nhận mật khẩu. Biểu tượng con mắt cho phép kiểm tra mật khẩu trước khi gửi.
+
+Cửa sổ kết nối tự ẩn khi mở được cửa sổ ghi chú sau khi đăng nhập. Dùng **Hiện/ẩn cửa sổ kết nối** ở thanh bên để mở lại cửa sổ này. Máy chủ cục bộ tiếp tục chạy khi cửa sổ kết nối ẩn.
+
+**Ghi nhớ tài khoản và mật khẩu trên máy này** mặc định tắt. Khi bật và đăng nhập thành công, Windows DPAPI bảo vệ thông tin đã lưu theo người dùng Windows hiện tại. Ứng dụng chỉ điền lại cho địa chỉ HTTPS và fingerprint đã lưu. Bỏ chọn hoặc dùng **Cài đặt nâng cao → Xóa tài khoản và mật khẩu đã lưu** để xóa bản lưu.
+
+Trong Live Dashboard, nhấp đơn để chọn dòng. Nhấp đôi hoặc chọn **Chi tiết** để mở Replay.
+
+### Global Live Dashboard
+
+1. Chạy máy chủ SecureNote trên Windows bằng **Local Mode** hoặc **Host LAN**.
+2. Trên máy chủ, dùng cùng tài khoản Windows đã khởi động máy chủ để chạy `SecureNote-Dashboard.exe`.
+3. Tab **Toàn hệ thống** hiển thị tài khoản, kết nối phiên đang hoạt động, thời điểm kết nối và hoạt động gần nhất. Client gửi heartbeat mỗi 15 giây. Phiên không hoạt động quá 45 giây hết hạn trên dashboard. Đăng xuất kết thúc trạng thái online của phiên ngay khi máy chủ nhận yêu cầu.
+4. Tab **Lịch sử hoạt động** hiển thị thao tác đã quan sát. Mũi tên mở tóm tắt các bước. Nhấp đơn để hiện **Chi tiết**, hoặc nhấp đôi để mở Replay. Trong Replay có phát, tạm dừng, phát lại từ đầu, đổi tốc độ, tua timeline và chọn node.
+5. Dùng ô tìm kiếm và bộ lọc tài khoản, hoạt động, trạng thái, khoảng thời gian. JSON và CSV chỉ xuất các dòng khớp bộ lọc cùng metadata nghiệp vụ.
+
+Với máy chủ chạy bằng `--server-only` và đường dẫn cơ sở dữ liệu riêng, mở dashboard bằng `SecureNote-Dashboard.exe --database <đường-dẫn-database>`. Đường dẫn xác định tên IPC. Dashboard đọc ảnh trạng thái từ named pipe thay vì mở database. Named pipe Windows giới hạn theo SID của tiến trình máy chủ và từ chối máy khách từ xa.
+
+Live Dashboard cá nhân mở từ cửa sổ ghi chú đã đăng nhập. Đóng dashboard dừng animation, còn lịch sử giới hạn trong bộ nhớ tồn tại đến khi đăng xuất. Global Dashboard giữ tối đa 120 thao tác gần nhất của lần chạy máy chủ hiện tại. Số tải lên và tải xuống của Global Dashboard được tính ở phía máy chủ sau khi xử lý khối ciphertext cuối. Replay cá nhân còn phản ánh các bước xác thực và giải mã tại client.
+
+Chạy `build.bat` để tạo cả hai EXE ở thư mục Lab 2. CMake, thư viện, log, trình cài đặt và gói bài nộp nằm trong `D:\SecureNote-Build`.

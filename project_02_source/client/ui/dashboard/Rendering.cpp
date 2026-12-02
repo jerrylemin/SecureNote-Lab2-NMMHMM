@@ -33,8 +33,10 @@ void Diagram::drawBackground(QPainter* painter, const QRectF& rect)
 {
     painter->fillRect(rect, QColor("#131a24"));
     painter->setPen(QPen(QColor("#465467"), 1.5));
-    for (const auto& [from,to] : edges_)
-        painter->drawLine(position(from), position(to));
+    for (const auto& [from,to] : edges_) {
+        if (!filtering_ || flowEdges_.contains({from, to}))
+            painter->drawLine(position(from), position(to));
+    }
 }
 
 void Diagram::drawForeground(QPainter* painter, const QRectF&)

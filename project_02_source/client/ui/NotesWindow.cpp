@@ -77,6 +77,15 @@ NotesWindow::NotesWindow(ApiClient& api, QString vault, QString username, std::f
     signedIn->setTextFormat(Qt::PlainText);
     signedIn->setWordWrap(true);
     navigation->addWidget(signedIn);
+    if (parent) {
+        auto* connection = new QPushButton(tr("Hiện/ẩn cửa sổ kết nối"), sidebar);
+        navigation->addWidget(connection);
+        connect(connection, &QPushButton::clicked, parent, [parent] {
+            parent->setVisible(!parent->isVisible());
+            if (parent->isVisible())
+                parent->raise();
+        });
+    }
     navigation->addSpacing(12);
     shell->addWidget(sidebar);
     auto* layout = new QVBoxLayout;
@@ -151,7 +160,7 @@ NotesWindow::NotesWindow(ApiClient& api, QString vault, QString username, std::f
     navigation->addWidget(dashboardButton);
     navigation->addStretch();
     navigation->addWidget(logout_);
-    connect(dashboardButton, &QPushButton::clicked, this, [this] { dashboard::open(*this); });
+    connect(dashboardButton, &QPushButton::clicked, this, [this, username] { dashboard::open(*this, username); });
     connect(logout_, &QPushButton::clicked, this, &QWidget::close);
     advanced_ = new QPushButton(tr("Cài đặt nâng cao"), sidebar);
     advanced_->setMenu(createAdvancedMenu(*advanced_));
@@ -278,6 +287,7 @@ void NotesWindow::closeEvent(QCloseEvent* event)
         event->ignore();
         return;
     }
+    dashboard::closePersonal();
     closed_();
     QWidget::closeEvent(event);
 }

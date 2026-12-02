@@ -35,8 +35,8 @@ QString requestError(int status, const QString& error)
 }
 }
 
-NoteTransfer::NoteTransfer(ApiClient& api, Done done, QObject* parent)
-    : QObject(parent), api_(api), done_(std::move(done))
+NoteTransfer::NoteTransfer(ApiClient& api, Done done, QObject* parent, quint64 flow)
+    : QObject(parent), api_(api), flow_(flow ? flow : trace::newFlow()), done_(std::move(done))
 {
 }
 
@@ -62,6 +62,7 @@ void NoteTransfer::cancel()
 void NoteTransfer::performFileWork(std::function<void()> work, std::function<void()> completed)
 {
     worker_ = QThread::create([this, work = std::move(work)] {
+        const trace::Flow context(flow_);
         try {
             work();
         } catch (const std::exception& error) {
@@ -138,7 +139,7 @@ void NoteTransfer::preparedUpload(const QJsonObject& draft)
             uploadNext();
         else
             finish(requestError(status, error));
-    }, this);
+    }, this, flow_);
 }
 
 void NoteTransfer::uploadNext()
@@ -168,11 +169,12 @@ void NoteTransfer::uploadNext()
             finish({});
         else
             uploadNext();
-    }, this);
+    }, this, flow_);
 }
 
 void NoteTransfer::download(const QString& destination, const QJsonObject& metadata, QByteArray privateKey)
 {
+    const trace::Flow context(flow_);
     try {
         id_ = metadata.value("id").toString();
         size_ = metadata.value("size").toInteger(-1);
@@ -230,7 +232,7 @@ void NoteTransfer::downloadNext()
             decryptDownload();
         else
             downloadNext();
-    }, this);
+    }, this, flow_);
 }
 
 void NoteTransfer::decryptDownload()
@@ -254,6 +256,9 @@ void NoteTransfer::decryptDownload()
 
 void NoteTransfer::finish(QString error)
 {
+    const trace::Flow context(flow_);
+    trace::record(trace::Step::TransferResult, error.isEmpty() && !cancelled_
+        ? trace::State::Success : trace::State::Failure);
     deleteLater();
     done_(cancelled_ ? tr("Đã hủy truyền tệp.") : std::move(error));
 }

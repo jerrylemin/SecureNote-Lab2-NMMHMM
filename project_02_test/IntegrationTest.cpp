@@ -1,4 +1,7 @@
 #include "telemetry/Trace.hpp"
+#include "telemetry/DashboardProtocol.hpp"
+#include <QLocalSocket>
+#include <QJsonArray>
 #include <algorithm>
 #include "client/network/ApiClient.hpp"
 #include "client/notes/NoteCodec.hpp"
@@ -14,6 +17,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QEventLoop>
+#include <QElapsedTimer>
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,21 +41,40 @@ struct Response {
 };
 
 Response call(sn::ApiClient& client, const QByteArray& method, const QString& path,
-              const QByteArray& data = {}, const QByteArray& content = {})
+              const QByteArray& data = {}, const QByteArray& content = {}, quint64 flow = 0)
 {
     QEventLoop event;
     Response result;
     client.send(method, path, data, content, [&event, &result](int status, QByteArray body, const QString&) {
         result = {status, std::move(body)};
         event.quit();
-    });
+    }, nullptr, flow);
     event.exec();
     return result;
 }
 
-Response post(sn::ApiClient& client, const QString& path, const QJsonObject& data)
+Response post(sn::ApiClient& client, const QString& path, const QJsonObject& data, quint64 flow = 0)
 {
-    return call(client, "POST", path, QJsonDocument(data).toJson(QJsonDocument::Compact), "application/json");
+    return call(client, "POST", path, QJsonDocument(data).toJson(QJsonDocument::Compact), "application/json", flow);
+}
+
+QJsonObject dashboardSnapshot(const QTemporaryDir& data)
+{
+    QLocalSocket socket;
+    socket.connectToServer(sn::telemetry::pipeName(data.filePath("integration.sqlite")), QIODevice::ReadOnly);
+    if (!socket.waitForConnected(2000))
+        return {};
+    QByteArray bytes;
+    QElapsedTimer deadline;
+    deadline.start();
+    while (deadline.elapsed() < 2500 && bytes.size() <= sn::telemetry::maxSnapshot) {
+        bytes += socket.readAll();
+        if (bytes.endsWith('\n'))
+            return QJsonDocument::fromJson(bytes).object();
+        if (!socket.waitForReadyRead(500))
+            break;
+    }
+    return {};
 }
 
 QString encoded(QByteArrayView data) { return QString::fromLatin1(data.toByteArray().toBase64()); }
@@ -132,6 +155,11 @@ TEST(SecureNoteIntegration, DashboardReceivesScopedEventsFromServerProcess)
     struct Unsubscribe { ~Unsubscribe() { subscribe(false); } } cleanup;
     ASSERT_EQ(registerUser("observed").status, 200);
     const auto registration = drain();
+    ASSERT_FALSE(registration.isEmpty());
+    const auto registerFlow = registration.first().flow;
+    EXPECT_NE(registerFlow, 0u);
+    for (const auto& event : registration)
+        EXPECT_EQ(event.flow, registerFlow);
     const auto has = [](const QVector<Event>& events, Step step, State state, bool server) {
         return std::any_of(events.cbegin(), events.cend(), [=](const Event& event) {
             return event.step == step && event.state == state && event.server == server && event.timestamp > 0;
@@ -152,6 +180,13 @@ TEST(SecureNoteIntegration, DashboardReceivesScopedEventsFromServerProcess)
     EXPECT_FALSE(has(denied, Step::PasswordCheck, State::Failure, true));
     ASSERT_EQ(login("observed", "integration password").status, 200);
     const auto signedIn = drain();
+    ASSERT_FALSE(signedIn.isEmpty());
+    const auto loginFlow = signedIn.first().flow;
+    EXPECT_NE(loginFlow, registerFlow);
+    for (const auto& event : signedIn)
+        EXPECT_EQ(event.flow, loginFlow);
+    EXPECT_EQ(signedIn.first().step, Step::Request);
+    EXPECT_EQ(signedIn.last().step, Step::Response);
     EXPECT_TRUE(has(signedIn, Step::PasswordCheck, State::Success, true));
     EXPECT_TRUE(has(signedIn, Step::IssueToken, State::Success, true));
 }
@@ -202,19 +237,29 @@ TEST(SecureNoteIntegration, RegistersTwoAccountsSharesEncryptedBytesAndRestarts)
     ASSERT_TRUE(output.open(QIODevice::WriteOnly));
     sn::encryptFile(input, output, key, sn::noteContext(note), plaintext.size());
     const auto encrypted = output.data();
+    const auto uploadFlow = sn::trace::newFlow();
     ASSERT_EQ(post(alice, "/api/v1/notes",
                    {{"id", note}, {"ownerKey", encoded(sn::wrapKey(alicePublic, key, sn::noteContext(note)))},
                     {"metadata", encoded(sn::sealMetadata(key, note, "integration.bin"))},
-                    {"size", encrypted.size()}}).status, 200);
+                    {"size", encrypted.size()}}, uploadFlow).status, 200);
     constexpr qsizetype chunkSize = 1024 * 1024;
     const auto ownerChunk = [note](qsizetype offset) {
         return QStringLiteral("/api/v1/notes/chunk?id=%1&offset=%2").arg(note).arg(offset);
     };
     for (qsizetype offset = 0; offset < encrypted.size(); offset += chunkSize) {
         const auto bytes = encrypted.mid(offset, chunkSize);
-        ASSERT_EQ(call(alice, "PUT", ownerChunk(offset), bytes, "application/octet-stream").status, 200);
+        ASSERT_EQ(call(alice, "PUT", ownerChunk(offset), bytes, "application/octet-stream", uploadFlow).status, 200);
     }
-    EXPECT_EQ(call(bob, "GET", ownerChunk(0)).status, 400);
+    sn::trace::subscribe(true);
+    const auto forbidden = call(bob, "GET", ownerChunk(0));
+    const auto rejectedEvents = sn::trace::drain();
+    sn::trace::subscribe(false);
+    EXPECT_EQ(forbidden.status, 400);
+    EXPECT_TRUE(std::none_of(rejectedEvents.cbegin(), rejectedEvents.cend(), [](const auto& event) {
+        return event.server && (event.step == sn::trace::Step::Load || event.step == sn::trace::Step::Database);
+    }));
+    EXPECT_EQ(post(visitor, QString::fromLatin1(sn::telemetry::heartbeatPath), {}).status, 400);
+    EXPECT_EQ(post(bob, QString::fromLatin1(sn::telemetry::heartbeatPath), {}).status, 200);
 
     const sn::ShareLink share{uuid(), sn::randomBytes(32), {}};
     const auto wrapped = sn::wrapPrivateShare(share.id, note, bobPublic, signingSeed, key);
@@ -224,7 +269,8 @@ TEST(SecureNoteIntegration, RegistersTwoAccountsSharesEncryptedBytesAndRestarts)
                     {"expires", QDateTime::currentSecsSinceEpoch() + 600}, {"limit", 1}}).status, 200);
     const QJsonObject redeem{{"id", share.id}, {"capability", encoded(share.capability)}};
     ASSERT_EQ(post(visitor, "/api/v1/shares/redeem", redeem).status, 400);
-    const auto grant = post(bob, "/api/v1/shares/redeem", redeem);
+    const auto downloadFlow = sn::trace::newFlow();
+    const auto grant = post(bob, "/api/v1/shares/redeem", redeem, downloadFlow);
     ASSERT_EQ(grant.status, 200);
     const auto dataGrant = grant.json();
     const auto receivedKey = sn::unwrapPrivateShare(share.id, note, bobKey,
@@ -235,10 +281,38 @@ TEST(SecureNoteIntegration, RegistersTwoAccountsSharesEncryptedBytesAndRestarts)
     };
     QByteArray downloaded;
     for (qsizetype offset = 0; offset < encrypted.size(); offset += chunkSize) {
-        const auto response = post(bob, "/api/v1/shares/chunk", requestChunk(offset));
+        const auto response = post(bob, "/api/v1/shares/chunk", requestChunk(offset), downloadFlow);
         ASSERT_EQ(response.status, 200);
         downloaded += response.body;
     }
+    const auto telemetry = dashboardSnapshot(data);
+    ASSERT_FALSE(telemetry.isEmpty());
+    EXPECT_EQ(telemetry.value("online").toInt(), 2);
+    EXPECT_EQ(telemetry.value("connections").toInt(), 2);
+    EXPECT_EQ(telemetry.value("uploads").toInt(), 1);
+    EXPECT_EQ(telemetry.value("downloads").toInt(), 1);
+    EXPECT_EQ(telemetry.value("shares").toInt(), 1);
+    int aliceUpload = 0, bobDownload = 0, aliceShare = 0;
+    for (const auto& value : telemetry.value("history").toArray()) {
+        const auto row = value.toObject();
+        EXPECT_FALSE(row.value("id").toString().isEmpty());
+        EXPECT_FALSE(row.value("correlation").toString().isEmpty());
+        if (row.value("account") == "alice" && row.value("action") == QStringLiteral("Tải tệp lên"))
+            ++aliceUpload;
+        if (row.value("account") == "bob" && row.value("action") == QStringLiteral("Tải ghi chú được chia sẻ")
+            && row.value("sender") == "alice" && row.value("state").toInt() == 1)
+            ++bobDownload;
+        if (row.value("account") == "alice" && row.value("action") == QStringLiteral("Chia sẻ ghi chú")
+            && row.value("recipient") == "bob")
+            ++aliceShare;
+    }
+    EXPECT_EQ(aliceUpload, 1);
+    EXPECT_EQ(bobDownload, 1);
+    EXPECT_EQ(aliceShare, 1);
+    const auto serialized = QJsonDocument(telemetry).toJson(QJsonDocument::Compact);
+    for (const auto& forbiddenValue : {QByteArray("integration password"), QByteArray("integration.bin"),
+                                       decoded(dataGrant, "ticket").toBase64(), share.capability.toBase64(), key.toBase64()})
+        EXPECT_FALSE(serialized.contains(forbiddenValue));
     QBuffer cipher;
     cipher.setData(downloaded);
     QBuffer recovered;

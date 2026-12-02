@@ -1,4 +1,5 @@
 #include "server/application/RequestTrace.hpp"
+#include "server/application/OperatorActivity.hpp"
 #include "AuthRoutes.hpp"
 #include "Accounts.hpp"
 
@@ -117,9 +118,12 @@ void route(const char* path, const std::shared_ptr<AuthWorkers>& workers, Operat
                 AuthWorkers* state;
                 ~Slot() { --state->pending; }
             } slot{state};
-            trace::RequestTrace observed(request->getHeader(trace::requestHeader) == "1");
-            const Reply tracedReply = [&reply, &observed](const drogon::HttpResponsePtr& response) {
-                attachTrace(response, observed);
+            telemetry::Activity activity(request);
+            trace::RequestTrace observed(true);
+            const Reply tracedReply = [&reply, &observed, &activity, &request](const drogon::HttpResponsePtr& response) {
+                activity.finish(static_cast<int>(response->statusCode()), observed);
+                if (request->getHeader(trace::requestHeader) == "1")
+                    attachTrace(response, observed);
                 reply(response);
             };
             try {
@@ -183,6 +187,10 @@ void registerAuthRoutes(std::shared_ptr<Accounts> accounts)
             throw std::invalid_argument("Missing access token");
         const auto body = input(request);
         accounts->changePassword(QByteArrayView(authorization).sliced(7), field(body, "previous"), field(body, "replacement"));
+        return Json::Value(Json::objectValue);
+    });
+    route("/api/v1/session/heartbeat", workers, [accounts](const Request& request) {
+        accounts->authenticate(accessToken(request));
         return Json::Value(Json::objectValue);
     });
     route("/api/v1/auth/logout", workers, [accounts](const Request& request) {

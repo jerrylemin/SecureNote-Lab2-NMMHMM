@@ -1,4 +1,5 @@
 #include "server/application/RequestTrace.hpp"
+#include "server/application/OperatorActivity.hpp"
 #include "NoteRoutes.hpp"
 #include "NoteStorage.hpp"
 #include "server/auth/Accounts.hpp"
@@ -44,7 +45,8 @@ void route(const char* path, drogon::HttpMethod method, std::shared_ptr<Accounts
     drogon::app().registerHandler(path, [accounts, workers, op](const Request& request, Reply&& reply) {
         const auto respond = std::make_shared<Reply>(std::move(reply));
         const auto task = [accounts, request, op, respond] {
-            trace::RequestTrace observed(request->getHeader(trace::requestHeader) == "1");
+            telemetry::Activity activity(request);
+            trace::RequestTrace observed(true);
             drogon::HttpResponsePtr response;
             try {
                 const auto header = QByteArray::fromStdString(request->getHeader("authorization"));
@@ -60,7 +62,9 @@ void route(const char* path, drogon::HttpMethod method, std::shared_ptr<Accounts
                 response->setStatusCode(drogon::k500InternalServerError);
             }
             response->addHeader("cache-control", "no-store");
-            attachTrace(response, observed);
+            activity.finish(static_cast<int>(response->statusCode()), observed);
+            if (request->getHeader(trace::requestHeader) == "1")
+                attachTrace(response, observed);
             (*respond)(response);
         };
         if (!workers->tryStart(task)) {
@@ -98,14 +102,18 @@ void registerNoteRoutes(std::shared_ptr<Accounts> accounts, std::shared_ptr<Note
     });
     route("/api/v1/notes/chunk", drogon::Put, accounts, workers, [notes](const Request& request, const QString& owner) {
         const auto bytes = request->body();
+        bool complete = false;
         const auto received = notes->writeChunk(owner, param(request, "id"), offset(request),
-                                                 QByteArrayView(bytes.data(), bytes.size()));
+                                                 QByteArrayView(bytes.data(), bytes.size()), &complete);
+        telemetry::Activity::transferComplete(complete);
         Json::Value result;
         result["received"] = static_cast<Json::Int64>(received);
         return drogon::HttpResponse::newHttpJsonResponse(result);
     });
     route("/api/v1/notes/chunk", drogon::Get, accounts, workers, [notes](const Request& request, const QString& owner) {
-        const auto bytes = notes->readChunk(owner, param(request, "id"), offset(request));
+        bool complete = false;
+        const auto bytes = notes->readChunk(owner, param(request, "id"), offset(request), &complete);
+        telemetry::Activity::transferComplete(complete);
         auto response = drogon::HttpResponse::newHttpResponse();
         response->setContentTypeCode(drogon::CT_APPLICATION_OCTET_STREAM);
         response->setBody(bytes.toStdString());

@@ -35,8 +35,10 @@ if errorlevel 1 goto failed
 if not exist "%ROOT%\build\release\SecureNote.exe" goto failed
 copy /y "%ROOT%\build\release\SecureNote.exe" "%~dp0SecureNote.exe" > nul
 if errorlevel 1 goto failed
+copy /y "%ROOT%\build\release\SecureNote-Dashboard.exe" "%~dp0SecureNote-Dashboard.exe" > nul
+if errorlevel 1 goto failed
 popd
-echo Built "%~dp0SecureNote.exe"
+echo Built "%~dp0SecureNote.exe" and "%~dp0SecureNote-Dashboard.exe"
 exit /b 0
 
 :failed

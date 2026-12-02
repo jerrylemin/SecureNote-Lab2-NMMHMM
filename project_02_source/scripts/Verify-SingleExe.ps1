@@ -4,8 +4,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $binary = Get-Item -LiteralPath $Executable
-if ($binary.PSIsContainer -or $binary.Name -ne 'SecureNote.exe') {
-    throw 'Select the SecureNote.exe Release binary.'
+if ($binary.PSIsContainer -or $binary.Name -notin 'SecureNote.exe', 'SecureNote-Dashboard.exe') {
+    throw 'Select a SecureNote Release executable.'
 }
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -22,7 +22,7 @@ if ($LASTEXITCODE -ne 0 -or ($headers -join ' ') -notmatch '8664 machine \(x64\)
 }
 $raw = & $dumpbin /DEPENDENTS $binary.FullName
 if ($LASTEXITCODE -ne 0) { throw 'PE dependency inspection failed.' }
-$raw | Set-Content -LiteralPath (Join-Path $logs 'pe-imports.log') -Encoding UTF8
+$raw | Set-Content -LiteralPath (Join-Path $logs ($binary.BaseName + '-pe-imports.log')) -Encoding UTF8
 $imports = @($raw | ForEach-Object {
     if ($_ -match '^\s+([a-z0-9_.-]+\.dll)\s*$') { $Matches[1] }
 } | Sort-Object -Unique)

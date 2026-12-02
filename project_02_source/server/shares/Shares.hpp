@@ -23,6 +23,7 @@ struct ShareGrant {
     qint64 size;
     qint64 expiresAt;
     QByteArray ticket;
+    QString ownerId;
 };
 
 struct ShareStatus {

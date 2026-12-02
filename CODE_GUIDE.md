@@ -56,7 +56,7 @@ Các header cùng tên mô tả hợp đồng và kiểu dữ liệu. Các tệp
 
 | Thành phần | Trách nhiệm |
 |---|---|
-| telemetry/Trace.hpp và Trace.cpp | Enum sự kiện, đo thời gian đơn điệu và hàng đợi RAM tối đa 512 mục. Mỗi yêu cầu được theo dõi giữ tối đa 48 sự kiện. |
+| telemetry/Trace.hpp và Trace.cpp | Enum sự kiện, đo thời gian đơn điệu và hàng đợi RAM tối đa 8.192 mục. Mỗi yêu cầu được theo dõi giữ tối đa 48 sự kiện. |
 | server/application/RequestTrace.hpp | Gắn trace mã hóa dạng số vào phản hồi theo yêu cầu opt-in. Phản hồi thất bại chỉ gửi kết quả tổng quát cho thao tác. |
 | client/network/ApiClient.cpp | Đánh dấu yêu cầu khi có dashboard và đọc sự kiện sau kiểm tra pin TLS. |
 | client/ui/dashboard/Dashboard.cpp | Cửa sổ duy nhất, bố trí cạnh cửa sổ gọi và điều khiển hiển thị. |
@@ -66,3 +66,13 @@ Các header cùng tên mô tả hợp đồng và kiểu dữ liệu. Các tệp
 | Rendering.cpp | Vẽ bằng QGraphicsScene và QPainter, xử lý zoom và kéo. |
 
 Trace được giữ theo từng worker đang xử lý yêu cầu. Server trả trace trong chính phản hồi HTTPS đến client gửi yêu cầu đó. Sự kiện server hiện sau khi phản hồi đến, còn sự kiện client đến trong khi thao tác. Payload chỉ chứa enum bước và trạng thái, timestamp và thời lượng. Tiến độ byte được chuyển thành phần trăm phía client. Crypto Inspector tắt trace khi chạy dữ liệu minh họa.
+
+Mã luồng số cục bộ kết hợp với ID ngẫu nhiên của tiến trình client thành mã tương quan gửi qua API. ApiClient gắn sự kiện server vào luồng của chính yêu cầu đã nhận phản hồi. NoteTransfer truyền cùng mã vào worker xử lý tệp và các yêu cầu chunk. Replay.cpp dùng bản chụp các sự kiện đã ghi để dựng sơ đồ và danh sách bước. EventMonitor tiếp tục nhận Live và giới hạn lịch sử tổng cộng 65.536 sự kiện, tối đa 32.768 mỗi luồng. Khoảng nghỉ animation được giới hạn để dễ theo dõi, còn chi tiết bước giữ timestamp và thời lượng gốc.
+
+## Global Live Dashboard và lịch sử thao tác
+
+- `telemetry/Trace.*` phát các bước thực dưới dạng enum, trạng thái và thời lượng. Mỗi flow có mã tương quan được gửi qua API. Các bước client gửi cho máy chủ chỉ gồm mã bước thuộc danh sách cho phép và thời lượng, không mang dữ liệu yêu cầu.
+- `server/application/OperatorActivity.*` xác định tài khoản từ kết quả đăng nhập hoặc kiểm tra phiên trên server. Server nhóm theo tài khoản, loại hoạt động và mã tương quan, cấp operation ID, giữ trạng thái phiên theo heartbeat, đánh dấu tải hoàn tất từ kích thước ciphertext do lớp lưu trữ xác nhận.
+- `server/application/OperatorPipe.*` phục vụ snapshot giới hạn kích thước qua named pipe Windows. DACL cấp quyền cho SID chạy máy chủ, `PIPE_REJECT_REMOTE_CLIENTS` chặn kết nối từ xa và `FILE_FLAG_FIRST_PIPE_INSTANCE` ngăn cùng tên có nhiều server lắng nghe. Vòng IPC chạy trên worker riêng.
+- `global_dashboard/` chứa điểm vào và cửa sổ điều hành Qt Widgets. `client/ui/dashboard/OperationHistory.*` và `Replay.*` dùng chung cho hai cửa sổ. Dashboard cá nhân chỉ đăng ký trace trong phiên ghi chú hiện tại và xóa bộ đệm lúc kết thúc phiên.
+- Luồng operator không lấy body, URL truy cập ghi chú, token, khóa, envelope hay tên tệp. JSON/CSV lấy metadata dòng đang được lọc và không xuất dữ liệu các bước riêng lẻ.

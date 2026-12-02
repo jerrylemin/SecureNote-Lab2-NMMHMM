@@ -86,7 +86,7 @@ ShareGrant Shares::redeem(const QString& id, QByteArrayView capability, const QS
     const auto hash = hashCapability(capability);
     Database database(database_);
     auto query = database.prepare(
-        "SELECT s.password_hash, s.note_id, s.envelope, n.encrypted_metadata, n.file_size, s.expires_at "
+        "SELECT s.password_hash, s.note_id, s.envelope, n.encrypted_metadata, n.file_size, s.expires_at, n.owner_id "
         "FROM shares s JOIN notes n ON n.id=s.note_id WHERE s.id=?1 AND s.capability_hash=?2 "
         "AND (s.recipient_id IS NULL OR s.recipient_id=?3) AND s.expires_at>?4 AND s.remaining>0 "
         "AND s.revoked=0 AND n.deleted_at IS NULL AND n.complete=1");
@@ -98,7 +98,7 @@ ShareGrant Shares::redeem(const QString& id, QByteArrayView capability, const QS
 
     const auto passwordHash = readText(query.get(), 0).toLatin1();
     ShareGrant grant{readText(query.get(), 1), readBlob(query.get(), 2), readBlob(query.get(), 3),
-                     sqlite3_column_int64(query.get(), 4), sqlite3_column_int64(query.get(), 5), randomBytes(32)};
+                     sqlite3_column_int64(query.get(), 4), sqlite3_column_int64(query.get(), 5), randomBytes(32), readText(query.get(), 6)};
     query.reset();
     if (!passwordHash.isEmpty() && (password.empty() || !verifyPassword(password, pepper_, passwordHash)))
         throw std::invalid_argument("Share is unavailable");

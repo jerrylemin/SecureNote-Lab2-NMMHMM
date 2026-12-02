@@ -3,6 +3,7 @@
 #include <atomic>
 #include <mutex>
 #include <deque>
+#include <QHash>
 
 namespace sn::trace {
 namespace {
@@ -10,16 +11,31 @@ std::atomic_bool listening{false};
 std::mutex lock;
 std::deque<Event> pending;
 std::function<void()> notifyConsumer;
+std::atomic<quint64> nextFlow{1};
+QHash<quint64, FlowInfo> descriptions;
+QHash<quint64, QByteArray> clientSteps;
+QList<quint64> describedFlows;
+quint64 minimumFlow = 0;
+thread_local quint64 activeFlow = 0;
 thread_local int muted = 0;
 thread_local QVector<Event>* request = nullptr;
-constexpr int capacity = 512;
+constexpr int capacity = 8192;
 constexpr int requestCapacity = 48;
 
 void publish(Event event)
 {
     std::lock_guard guard(lock);
-    if (!listening)
+    if (!listening || event.flow < minimumFlow)
         return;
+    if (!event.server && isClientStage(event.step) && event.state != State::Running) {
+        if (!clientSteps.contains(event.flow) && clientSteps.size() >= 256)
+            clientSteps.erase(clientSteps.begin());
+        auto& stages = clientSteps[event.flow];
+        if (stages.size() < 160)
+            stages += QByteArray::number(static_cast<int>(event.step)) + ':'
+                + QByteArray::number(static_cast<int>(event.state)) + ':'
+                + QByteArray::number(qBound(qint64{0}, event.elapsed, qint64{86400000})) + ',';
+    }
     const bool wake = pending.empty();
     if (pending.size() == capacity)
         pending.pop_front();
@@ -33,6 +49,12 @@ void subscribe(bool enabled, std::function<void()> notify)
 {
     std::lock_guard guard(lock);
     listening = enabled;
+    if (!enabled) {
+        minimumFlow = nextFlow.load();
+        descriptions.clear();
+        clientSteps.clear();
+        describedFlows.clear();
+    }
     notifyConsumer = std::move(notify);
     pending.clear();
 }
@@ -51,12 +73,54 @@ void record(Step step, State state, qint64 elapsed, int progress)
 {
     if (muted || (!request && !subscribed()))
         return;
-    const Event event{step, state, QDateTime::currentMSecsSinceEpoch(), elapsed, request != nullptr, progress};
+    const Event event{step, state, QDateTime::currentMSecsSinceEpoch(), elapsed, request != nullptr, progress,
+                      request ? 0 : activeFlow ? activeFlow : newFlow()};
     if (!request)
         publish(event);
     else if (request->size() < requestCapacity)
         request->append(event);
 }
+
+quint64 newFlow() { return nextFlow.fetch_add(1, std::memory_order_relaxed); }
+
+void identifyFlow(quint64 flow, const QString& action, const QString& correlation, const QString& recipient)
+{
+    std::lock_guard guard(lock);
+    if (!listening || flow < minimumFlow)
+        return;
+    if (!descriptions.contains(flow)) {
+        if (describedFlows.size() >= 512)
+            descriptions.remove(describedFlows.takeFirst());
+        describedFlows.append(flow);
+    }
+    auto& entry = descriptions[flow];
+    if (!action.isEmpty()) entry.action = action;
+    if (!recipient.isEmpty()) entry.recipient = recipient;
+    if (!correlation.isEmpty()) entry.correlation = correlation;
+}
+
+bool isClientStage(Step step)
+{
+    using enum Step;
+    return step == GenerateKey || step == Encrypt || step == Decrypt || step == Seal
+        || step == Open || step == Wrap || step == Unwrap || step == Sign
+        || step == VerifySignature || step == ParseLink || step == PinCheck;
+}
+
+QByteArray takeClientSteps(quint64 flow)
+{
+    std::lock_guard guard(lock);
+    return clientSteps.take(flow);
+}
+
+FlowInfo flowInfo(quint64 flow)
+{
+    std::lock_guard guard(lock);
+    return descriptions.value(flow);
+}
+
+Flow::Flow(quint64 id) : previous_(activeFlow) { activeFlow = id; }
+Flow::~Flow() { activeFlow = previous_; }
 
 Silence::Silence() { ++muted; }
 Silence::~Silence() { --muted; }
@@ -106,7 +170,7 @@ void receive(QByteArrayView header)
         if (valid[0] && valid[1] && valid[2] && valid[3]
             && step >= 0 && step < static_cast<int>(Step::Count) && state >= 0 && state <= 2
             && timestamp > 0 && timestamp < 253402300800000LL && elapsed >= 0 && elapsed <= 86400000)
-            publish({static_cast<Step>(step), static_cast<State>(state), timestamp, elapsed, true});
+            publish({static_cast<Step>(step), static_cast<State>(state), timestamp, elapsed, true, -1, activeFlow});
     }
 }
 
@@ -114,6 +178,9 @@ Scope::Scope(Step step)
     : step_(step), active_(!muted && (request || subscribed()))
 {
     if (active_) {
+        previousFlow_ = activeFlow;
+        if (!request && !activeFlow)
+            activeFlow = newFlow();
         start_ = std::chrono::steady_clock::now();
         record(step_, State::Running);
     }
@@ -127,7 +194,9 @@ qint64 Scope::elapsed() const
 
 Scope::~Scope()
 {
-    if (active_)
+    if (active_) {
         record(step_, failed_ || std::uncaught_exceptions() > exceptions_ ? State::Failure : State::Success, elapsed());
+        activeFlow = previousFlow_;
+    }
 }
 }
