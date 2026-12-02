@@ -17,7 +17,8 @@
 | client/ui/NotesWindowEdit.cpp | Đổi metadata, chuyển thư mục, khôi phục và xóa. |
 | client/ui/NotesWindowTransfer.cpp | Hàng đợi upload, lưu tệp, kéo thả và chuẩn bị preview. |
 | client/ui/NotesWindowDetails.cpp | Tổng quan từ dữ liệu thật, hoạt động, chi tiết và bảo mật. |
-| client/ui/EnglishTranslation.cpp | Nạp từ điển tiếng Anh qua QTranslator. |
+| client/ui/Appearance.cpp | Áp dụng giao diện tối cố định và tắt hiệu ứng Qt. |
+| client/ui/NotesMenus.cpp | Tùy chọn ghi chú, bộ lọc và Cài đặt nâng cao sau đăng nhập. |
 | client/ui/ShareStatus.cpp | Danh sách công khai/riêng tư, trạng thái, copy lại và thu hồi. |
 | client/ui/ShareDialogs.cpp | Nhập chính sách chia sẻ, xác minh fingerprint, tạo hoặc mở URL. |
 | client/ui/AccountDialogs.cpp | Đổi mật khẩu và thu hồi phiên qua API. |

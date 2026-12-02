@@ -1,3 +1,4 @@
+#include <QAction>
 #include "ConnectionWindow.hpp"
 #include "NotesWindow.hpp"
 #include "client/local_storage/IdentityVault.hpp"

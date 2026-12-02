@@ -13,7 +13,6 @@
 #include <QProgressBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QSettings>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <algorithm>
@@ -29,10 +28,9 @@ void NotesWindow::track(NoteTransfer* transfer)
     cancel_->setVisible(transfer != nullptr);
     if (!transfer)
         return;
-    progress_->setRange(0, QSettings().value("animations", true).toBool() ? 0 : 100);
+    progress_->setRange(0, 100);
     progress_->setValue(0);
     transfer->setProgress([this](int percent) {
-        progress_->setRange(0, 100);
         progress_->setValue(percent);
     });
 }

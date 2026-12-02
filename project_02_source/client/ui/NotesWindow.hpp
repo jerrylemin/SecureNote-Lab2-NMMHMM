@@ -5,6 +5,8 @@
 #include <QStringList>
 #include <functional>
 
+class QAction;
+class QMenu;
 class QLabel;
 class QLineEdit;
 class QComboBox;
@@ -41,6 +43,8 @@ private:
     void showSecurity();
     void showActivity();
     void showDetails();
+    QMenu* createNotesMenu(QPushButton& owner, QLabel& title);
+    QMenu* createAdvancedMenu(QPushButton& owner);
     void refreshFilters();
     void applyFilters();
     void restoreNote();
@@ -64,10 +68,9 @@ private:
     QPushButton* download_;
     QPushButton* preview_;
     QPushButton* remove_;
-    QPushButton* refresh_;
-    QPushButton* rename_;
-    QPushButton* move_;
-    QPushButton* trash_;
+    QAction* trash_;
+    QPushButton* options_;
+    QPushButton* advanced_;
     QPushButton* purge_;
     QPushButton* cancel_;
     QProgressBar* progress_;

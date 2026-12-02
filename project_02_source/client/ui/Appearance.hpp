@@ -1,7 +1,7 @@
 #pragma once
 
-#include <QString>
+class QApplication;
 
 namespace sn {
-void applyAppearance(const QString& setting);
+void applyAppearance(QApplication& application);
 }

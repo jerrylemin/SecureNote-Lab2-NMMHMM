@@ -5,6 +5,7 @@
 #include "launcher/ServerProcess.hpp"
 #include "discovery/Discovery.hpp"
 
+class QAction;
 class QLineEdit;
 class QLabel;
 class QPushButton;
@@ -35,7 +36,7 @@ private:
     QLabel* status_;
     QPushButton* register_;
     QPushButton* login_;
-    QPushButton* resume_;
+    QAction* resume_;
     ServerProcess server_;
     Discovery discovery_;
     ApiClient* client_ = nullptr;

@@ -23,3 +23,10 @@
 ## Bàn giao
 
 Đề môn học, PDF có thông tin sinh viên và ZIP bài nộp chỉ dùng cục bộ. [Release v1.0.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.0.0) trỏ tới 212c05bfd433d7a160b0055d8bc0794df5963509 và chứa EXE, installer, checksum công khai cùng tài liệu phụ thuộc. Xem docs/REQUIREMENTS_MATRIX.md và docs/LAN_GUIDE.md.
+
+## v1.1.0 · 02/12/2026
+
+- Giao diện tối cố định bằng tiếng Việt. Tùy chọn ghi chú và Cài đặt nâng cao gom các chức năng quản lý. Màn hình kết nối giữ Local Mode, Host LAN, Join LAN và Crypto Inspector.
+- `build.bat` và `test.bat` trả 0 trên MSVC Release x64. CTest đạt 14/14, gồm AES-GCM, X25519/HPKE, URL hết hạn và thu hồi. `Verify-SingleExe.ps1` xác nhận PE x64, 102 imports hệ thống và phiên bản 1.1.0.
+- GUI với dữ liệu kiểm thử riêng: Local Mode, đăng ký, đăng nhập, tìm kiếm, upload/download có SHA-256 trùng, mở hộp thoại chọn người nhận và thời hạn, xóa khỏi danh sách. Ảnh mới nằm tại D:\SecureNote-Build\output\screenshots-v1.1. Bài LAN trên hai máy vật lý chưa chạy.
+- Báo cáo 8 trang và ZIP bài nộp nằm trong D:\SecureNote-Build\output. [Release v1.1.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.1.0) dùng các gói phân phối công khai.

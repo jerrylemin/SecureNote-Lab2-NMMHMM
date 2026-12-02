@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(SecureNote VERSION 1.0.0 LANGUAGES CXX RC)
+project(SecureNote VERSION 1.1.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -80,12 +80,12 @@ qt_add_executable(SecureNote WIN32
     client/notes/NoteTransfer.cpp
     client/ui/AccountDialogs.cpp
     client/ui/Appearance.cpp
-    client/ui/EnglishTranslation.cpp
     client/ui/CryptoInspector.cpp
     client/ui/ConnectionWindow.cpp
     client/ui/ConnectionStartup.cpp
     client/ui/ConnectionAccount.cpp
     client/ui/NotesWindow.cpp
+    client/ui/NotesMenus.cpp
     client/ui/NotesWindowTransfer.cpp
     client/ui/NotesWindowEdit.cpp
     client/ui/NotesWindowDetails.cpp
@@ -93,7 +93,6 @@ qt_add_executable(SecureNote WIN32
     client/ui/ShareDialogs.cpp
     client/ui/ShareStatus.cpp
 )
-qt_add_resources(SecureNote translations PREFIX "/" FILES resources/english.json)
 target_link_libraries(SecureNote PRIVATE Qt6::Widgets Qt6::Network
     securenote_http securenote_note_codec securenote_windows_preview OpenSSL::Crypto unofficial-sodium::sodium)
 

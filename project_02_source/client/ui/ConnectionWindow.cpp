@@ -1,5 +1,4 @@
 #include "ConnectionWindow.hpp"
-#include "Appearance.hpp"
 #include "CryptoInspector.hpp"
 #include "ShareDialogs.hpp"
 #include "client/network/ApiClient.hpp"
@@ -12,16 +11,17 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QVBoxLayout>
-#include <algorithm>
+#include <QMenu>
 #include <stdexcept>
 
 namespace sn {
 ConnectionWindow::ConnectionWindow()
 {
     setWindowTitle(tr("SecureNote"));
-    resize(660, 440);
+    resize(700, 480);
     auto* page = new QVBoxLayout(this);
-    page->setContentsMargins(32, 32, 32, 32);
+    page->setContentsMargins(32, 28, 32, 28);
+    page->setSpacing(16);
     auto* heading = new QLabel(tr("Kết nối SecureNote"), this);
     auto font = heading->font();
     font.setPointSize(24);
@@ -29,13 +29,13 @@ ConnectionWindow::ConnectionWindow()
     heading->setFont(font);
     page->addWidget(heading);
     auto* modes = new QHBoxLayout;
-    auto* local = new QPushButton(tr("Chế độ cục bộ"), this);
-    auto* host = new QPushButton(tr("Máy chủ LAN"), this);
+    auto* local = new QPushButton(tr("Local Mode"), this);
+    auto* host = new QPushButton(tr("Host LAN"), this);
     auto* stop = new QPushButton(tr("Dừng máy chủ"), this);
     modes->addWidget(local);
     modes->addWidget(host);
     modes->addWidget(stop);
-    auto* discover = new QPushButton(tr("Tìm trên LAN"), this);
+    auto* discover = new QPushButton(tr("Join LAN"), this);
     modes->addWidget(discover);
     connect(discover, &QPushButton::clicked, this, [this, discover] {
         discover->setEnabled(false);
@@ -56,6 +56,10 @@ ConnectionWindow::ConnectionWindow()
         });
     });
     page->addLayout(modes);
+    stop->setEnabled(false);
+    connect(&server_.process(), &QProcess::stateChanged, stop, [stop](QProcess::ProcessState state) {
+        stop->setEnabled(state != QProcess::NotRunning);
+    });
     connect(local, &QPushButton::clicked, this, [this] { startServer(false); });
     connect(host, &QPushButton::clicked, this, [this] { startServer(true); });
     connect(stop, &QPushButton::clicked, &server_, &ServerProcess::stop);
@@ -87,11 +91,10 @@ ConnectionWindow::ConnectionWindow()
     auto* actions = new QHBoxLayout;
     register_ = new QPushButton(tr("Đăng ký"), this);
     login_ = new QPushButton(tr("Đăng nhập"), this);
-    actions->addWidget(register_);
+    login_->setProperty("primary", true);
     actions->addWidget(login_);
-    resume_ = new QPushButton(tr("Khôi phục phiên"), this);
-    actions->addWidget(resume_);
-    connect(resume_, &QPushButton::clicked, this, [this] { authenticate(false, true); });
+    actions->addWidget(register_);
+    actions->addStretch();
     auto* shared = new QPushButton(tr("Mở liên kết công khai"), this);
     actions->addWidget(shared);
     connect(shared, &QPushButton::clicked, this, [this] {
@@ -110,57 +113,23 @@ ConnectionWindow::ConnectionWindow()
     page->addStretch();
     auto* inspect = new QPushButton(tr("Crypto Inspector"), this);
     auto* tools = new QHBoxLayout;
-    auto* backup = new QPushButton(tr("Sao lưu vault"), this);
-    auto* restore = new QPushButton(tr("Khôi phục vault"), this);
-    tools->addWidget(backup);
-    tools->addWidget(restore);
-    tools->addWidget(inspect);
-    auto* about = new QPushButton(tr("Giới thiệu"), this);
-    tools->addWidget(about);
-    connect(about, &QPushButton::clicked, this, [this] {
+    auto* advanced = new QPushButton(tr("Cài đặt nâng cao"), this);
+    auto* settings = new QMenu(advanced);
+    advanced->setMenu(settings);
+    resume_ = settings->addAction(tr("Khôi phục phiên"), this, [this] { authenticate(false, true); });
+    settings->addAction(tr("Sao lưu vault"), this, [this] { manageVault(false); });
+    settings->addAction(tr("Khôi phục vault"), this, [this] { manageVault(true); });
+    settings->addSeparator();
+    settings->addAction(tr("Giới thiệu"), this, [this] {
         QMessageBox::about(this, tr("Giới thiệu SecureNote"),
-            tr("SecureNote 1.0.0\nỨng dụng mã hóa và chia sẻ tệp qua HTTPS.\n\n"
-               "Sử dụng Qt %1 và các thư viện nguồn mở. Xem tài liệu về giấy phép và relink đi kèm bản phân phối.")
+            tr("SecureNote 1.1.0\nỨng dụng mã hóa và chia sẻ tệp qua HTTPS.\n\n"
+               "Sử dụng Qt %1. Xem giấy phép và hướng dẫn relink đi kèm bản phân phối.")
                 .arg(QString::fromLatin1(qVersion())));
     });
-    auto* appearance = new QPushButton(tr("Giao diện"), this);
-    tools->addWidget(appearance);
-    auto* language = new QPushButton(tr("Ngôn ngữ"), this);
-    tools->addWidget(language);
-    auto* motion = new QPushButton(tr("Hiệu ứng"), this);
-    motion->setCheckable(true);
-    motion->setChecked(QSettings().value("animations", true).toBool());
-    tools->addWidget(motion);
-    connect(motion, &QPushButton::toggled, this, [](bool enabled) {
-        QSettings().setValue("animations", enabled);
-    });
-    connect(language, &QPushButton::clicked, this, [this] {
-        const QStringList names{QStringLiteral("Tiếng Việt"), QStringLiteral("English")};
-        bool selected = false;
-        const auto current = QSettings().value("language").toString() == "en" ? 1 : 0;
-        const auto next = QInputDialog::getItem(this, tr("Ngôn ngữ"), tr("Ngôn ngữ"), names,
-                                                current, false, &selected);
-        if (selected) {
-            QSettings().setValue("language", next == names[1] ? "en" : "vi");
-            status_->setText(tr("Lựa chọn sẽ áp dụng khi mở lại SecureNote."));
-        }
-    });
-    connect(appearance, &QPushButton::clicked, this, [this] {
-        const QStringList modes{tr("Theo Windows"), tr("Sáng"), tr("Tối")};
-        const QStringList ids{"system", "light", "dark"};
-        const auto current = QSettings().value("appearance", "system").toString();
-        bool selected = false;
-        const auto choice = QInputDialog::getItem(this, tr("Giao diện"), tr("Chủ đề"), modes,
-                                                  (std::max)(0, static_cast<int>(ids.indexOf(current))), false, &selected);
-        if (selected) {
-            const auto id = ids.value(modes.indexOf(choice));
-            QSettings().setValue("appearance", id);
-            applyAppearance(id);
-        }
-    });
+    tools->addWidget(inspect);
+    tools->addStretch();
+    tools->addWidget(advanced);
     page->addLayout(tools);
-    connect(backup, &QPushButton::clicked, this, [this] { manageVault(false); });
-    connect(restore, &QPushButton::clicked, this, [this] { manageVault(true); });
     connect(register_, &QPushButton::clicked, this, [this] { authenticate(true); });
     connect(login_, &QPushButton::clicked, this, [this] { authenticate(false); });
     connect(inspect, &QPushButton::clicked, this, [this] {

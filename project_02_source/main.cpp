@@ -1,9 +1,7 @@
 #include "client/ui/ConnectionWindow.hpp"
 #include "client/ui/Appearance.hpp"
-#include "client/ui/EnglishTranslation.hpp"
 #include "shared/RuntimePaths.hpp"
 #include <QSettings>
-#include <QStyleHints>
 #include "server/application/Server.hpp"
 #include <QApplication>
 #include <QByteArrayView>
@@ -25,15 +23,7 @@ int main(int argc, char** argv)
             QSettings::setDefaultFormat(QSettings::IniFormat);
             QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, sn::applicationDataDirectory());
         }
-        const auto apply = [] {
-            sn::applyAppearance(QSettings().value(QStringLiteral("appearance"), QStringLiteral("system")).toString());
-        };
-        application.setStyle(QStringLiteral("Fusion"));
-        apply();
-        QObject::connect(application.styleHints(), &QStyleHints::colorSchemeChanged, &application, [apply] { apply(); });
-        sn::EnglishTranslation translation;
-        if (QSettings().value("language").toString() == "en")
-            application.installTranslator(&translation);
+        sn::applyAppearance(application);
         sn::ConnectionWindow inspector;
         inspector.show();
         const auto arguments = application.arguments();
