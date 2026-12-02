@@ -1,3 +1,5 @@
+#include "telemetry/Trace.hpp"
+#include <QElapsedTimer>
 #include "ApiClient.hpp"
 
 #include <QCryptographicHash>
@@ -65,8 +67,11 @@ ApiClient::ApiClient(QUrl endpoint, QByteArray fingerprint, QObject* parent)
         reply->ignoreSslErrors(errors);
     });
     connect(&network_, &QNetworkAccessManager::encrypted, this, [this](QNetworkReply* reply) {
-        if (!matchesPin(reply->sslConfiguration().peerCertificate(), fingerprint_))
+        trace::Scope observed(trace::Step::PinCheck);
+        if (!matchesPin(reply->sslConfiguration().peerCertificate(), fingerprint_)) {
+            observed.failed();
             reply->abort();
+        }
     });
 }
 
@@ -92,6 +97,15 @@ QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, co
     if (!type.isEmpty())
         request.setRawHeader("content-type", type);
 
+    const bool recipient = resource.path() == QStringLiteral("/api/v1/shares/redeem")
+        || resource.path() == QStringLiteral("/api/v1/shares/chunk");
+    const bool observed = trace::subscribed();
+    QElapsedTimer elapsed;
+    if (observed) {
+        request.setRawHeader(trace::requestHeader, "1");
+        elapsed.start();
+        trace::record(recipient ? trace::Step::RecipientRequest : trace::Step::Request, trace::State::Running);
+    }
     auto* reply = network_.sendCustomRequest(request, method, body);
     const auto route = resource.path();
     constexpr qint64 block = 1024 * 1024;
@@ -108,10 +122,17 @@ QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, co
             reply->abort();
     });
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, method, route, collect, buffered, guard = QPointer<QObject>(receiver ? receiver : this),
+            [this, reply, method, route, collect, buffered, observed, recipient, elapsed, guard = QPointer<QObject>(receiver ? receiver : this),
              finished = std::move(finished)] {
         const bool withinLimit = collect();
         const auto status = withinLimit ? reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() : 0;
+        if (observed) {
+            if (status && matchesPin(reply->sslConfiguration().peerCertificate(), fingerprint_))
+                trace::receive(reply->rawHeader(trace::responseHeader));
+            trace::record(recipient ? trace::Step::RecipientResponse : trace::Step::Response, status >= 200 && status < 300
+                && reply->error() == QNetworkReply::NoError ? trace::State::Success : trace::State::Failure,
+                elapsed.elapsed());
+        }
         if (activity_.size() == 50)
             activity_.removeFirst();
         activity_.append(QStringLiteral("%1  %2 %3  %4").arg(QDateTime::currentDateTime().toString("HH:mm:ss"),

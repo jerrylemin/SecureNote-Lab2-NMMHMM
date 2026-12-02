@@ -1,3 +1,5 @@
+#include "dashboard/Dashboard.hpp"
+#include <QLocale>
 #include "NotesWindow.hpp"
 #include "ShareDialogs.hpp"
 #include "ShareStatus.hpp"
@@ -49,7 +51,7 @@ QIcon noteIcon(const QString& name, const QPalette& palette)
     return QIcon(tile);
 }
 }
-NotesWindow::NotesWindow(ApiClient& api, QString vault, std::function<void()> closed, QWidget* parent)
+NotesWindow::NotesWindow(ApiClient& api, QString vault, QString username, std::function<void()> closed, QWidget* parent)
     : QWidget(parent, Qt::Window), api_(api), vault_(std::move(vault)), closed_(std::move(closed))
 {
     setWindowTitle(tr("SecureNote · Ghi chú của tôi"));
@@ -71,6 +73,10 @@ NotesWindow::NotesWindow(ApiClient& api, QString vault, std::function<void()> cl
     brandFont.setPointSize(17);
     brand->setFont(brandFont);
     navigation->addWidget(brand);
+    auto* signedIn = new QLabel(tr("Tài khoản: %1").arg(username), sidebar);
+    signedIn->setTextFormat(Qt::PlainText);
+    signedIn->setWordWrap(true);
+    navigation->addWidget(signedIn);
     navigation->addSpacing(12);
     shell->addWidget(sidebar);
     auto* layout = new QVBoxLayout;
@@ -125,7 +131,7 @@ NotesWindow::NotesWindow(ApiClient& api, QString vault, std::function<void()> cl
     actions->addWidget(remove_);
     actions->addWidget(purge_);
     auto* shares = new QHBoxLayout;
-    auto* share = new QPushButton(tr("Chia sẻ E2EE"), this);
+    auto* share = new QPushButton(tr("Tạo liên kết chia sẻ"), this);
     auto* open = new QPushButton(tr("Mở liên kết tạm thời"), this);
     auto* revoke = new QPushButton(tr("Thu hồi liên kết"), this);
     for (auto* button : {share, open, revoke})
@@ -140,7 +146,13 @@ NotesWindow::NotesWindow(ApiClient& api, QString vault, std::function<void()> cl
     navigation->addWidget(outgoing);
     connect(sharedWithMe, &QPushButton::clicked, this, [this] { if (!busy_) showShares(*this, api_, true, vault_); });
     connect(outgoing, &QPushButton::clicked, this, [this] { if (!busy_) showShares(*this, api_, false, vault_); });
+    auto* dashboardButton = new QPushButton(tr("Live Dashboard"), this);
+    logout_ = new QPushButton(tr("Đăng xuất"), this);
+    navigation->addWidget(dashboardButton);
     navigation->addStretch();
+    navigation->addWidget(logout_);
+    connect(dashboardButton, &QPushButton::clicked, this, [this] { dashboard::open(*this); });
+    connect(logout_, &QPushButton::clicked, this, &QWidget::close);
     advanced_ = new QPushButton(tr("Cài đặt nâng cao"), sidebar);
     advanced_->setMenu(createAdvancedMenu(*advanced_));
     navigation->addWidget(advanced_);
@@ -185,7 +197,7 @@ void NotesWindow::setBusy(bool busy)
     busy_ = busy;
     for (auto* button : {write_, upload_, download_, preview_})
         button->setEnabled(!busy && !showingTrash_);
-    for (auto* button : {remove_, options_, advanced_, purge_})
+    for (auto* button : {remove_, options_, advanced_, purge_, logout_})
         button->setEnabled(!busy);
 }
 
@@ -241,7 +253,9 @@ void NotesWindow::reload()
                     throw;
                 }
                 sodium_memzero(key.data(), static_cast<size_t>(key.size()));
-                auto* item = new QListWidgetItem(noteIcon(metadata.name, palette()), metadata.name, notes_);
+                auto* item = new QListWidgetItem(noteIcon(metadata.name, palette()), tr("%1\nBản mã %2 · Đã mã hóa AES-256-GCM")
+                    .arg(metadata.name, QLocale().formattedDataSize(object.value("size").toInteger())), notes_);
+                item->setData(Qt::UserRole + 2, metadata.name);
                 item->setData(Qt::UserRole + 1, metadata.folder);
                 if (!metadata.folder.isEmpty())
                     item->setToolTip(metadata.folder + '/' + metadata.name);

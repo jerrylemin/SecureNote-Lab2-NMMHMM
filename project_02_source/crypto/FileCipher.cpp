@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "FileCipher.hpp"
 #include "AesGcm.hpp"
 #include <QIODevice>
@@ -56,6 +57,7 @@ void validate(QByteArrayView noteId, qint64 limit)
 
 QByteArray nonce(quint64 index, QByteArrayView header)
 {
+    trace::Scope observed(trace::Step::Nonce);
     QByteArray result(12, Qt::Uninitialized);
     std::copy_n(header.data() + 12, 4, result.data());
     qToBigEndian(index, result.data() + 4);
@@ -66,6 +68,7 @@ QByteArray nonce(quint64 index, QByteArrayView header)
 void encryptFile(QIODevice& input, QIODevice& output, QByteArrayView key,
                  QByteArrayView noteId, qint64 size, qint64 limit)
 {
+    trace::Scope observed(trace::Step::Encrypt);
     validate(noteId, limit);
     if (size < 0 || size > limit)
         throw std::invalid_argument("File exceeds the configured limit");
@@ -93,6 +96,7 @@ void encryptFile(QIODevice& input, QIODevice& output, QByteArrayView key,
 void decryptFile(QIODevice& input, QIODevice& output, QByteArrayView key,
                  QByteArrayView noteId, qint64 limit)
 {
+    trace::Scope observed(trace::Step::Decrypt);
     validate(noteId, limit);
     const auto header = readExactly(input, headerSize);
     const auto size = qFromBigEndian<quint64>(header.constData() + 4);

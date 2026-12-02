@@ -1,3 +1,4 @@
+#include "server/application/RequestTrace.hpp"
 #include "ShareRoutes.hpp"
 #include "Shares.hpp"
 #include "server/auth/Accounts.hpp"
@@ -60,6 +61,7 @@ void route(const char* path, std::shared_ptr<ShareWorkers> workers, Operation op
     drogon::app().registerHandler(path, [workers, operation](const Request& request, Reply&& reply) {
         const auto respond = std::make_shared<Reply>(std::move(reply));
         const auto task = [request, respond, operation] {
+            trace::RequestTrace observed(request->getHeader(trace::requestHeader) == "1");
             drogon::HttpResponsePtr response;
             try {
                 const auto body = request->getJsonObject();
@@ -74,6 +76,7 @@ void route(const char* path, std::shared_ptr<ShareWorkers> workers, Operation op
                 response->setStatusCode(drogon::k500InternalServerError);
             }
             response->addHeader("cache-control", "no-store");
+            attachTrace(response, observed);
             (*respond)(response);
         };
         if (!workers->pool.tryStart(task)) {

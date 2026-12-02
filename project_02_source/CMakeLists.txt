@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(SecureNote VERSION 1.1.0 LANGUAGES CXX RC)
+project(SecureNote VERSION 1.2.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,10 @@ find_package(unofficial-sodium CONFIG REQUIRED)
 find_package(Drogon CONFIG REQUIRED)
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 
+add_library(securenote_trace STATIC telemetry/Trace.cpp)
+target_include_directories(securenote_trace PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(securenote_trace PUBLIC Qt6::Core)
+
 add_library(securenote_crypto STATIC
     crypto/AesGcm.cpp
     crypto/FileCipher.cpp
@@ -23,14 +27,14 @@ add_library(securenote_crypto STATIC
     crypto/EnvelopeSignature.cpp
 )
 target_include_directories(securenote_crypto PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(securenote_crypto PUBLIC Qt6::Core PRIVATE OpenSSL::Crypto unofficial-sodium::sodium)
+target_link_libraries(securenote_crypto PUBLIC securenote_trace PRIVATE OpenSSL::Crypto unofficial-sodium::sodium)
 
 add_library(securenote_auth_crypto STATIC
     server/security/Password.cpp
     server/security/AccessToken.cpp
 )
 target_include_directories(securenote_auth_crypto PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(securenote_auth_crypto PUBLIC Qt6::Core PRIVATE unofficial-sodium::sodium)
+target_link_libraries(securenote_auth_crypto PUBLIC securenote_trace PRIVATE unofficial-sodium::sodium)
 
 add_library(securenote_storage STATIC
     client/local_storage/IdentityVault.cpp
@@ -92,6 +96,14 @@ qt_add_executable(SecureNote WIN32
     client/ui/NotePreview.cpp
     client/ui/ShareDialogs.cpp
     client/ui/ShareStatus.cpp
+    client/ui/dashboard/Dashboard.cpp
+    client/ui/dashboard/Nodes.cpp
+    client/ui/dashboard/Connections.cpp
+    client/ui/dashboard/Animations.cpp
+    client/ui/dashboard/EventMonitor.cpp
+    client/ui/dashboard/EventLog.cpp
+    client/ui/dashboard/Layout.cpp
+    client/ui/dashboard/Rendering.cpp
 )
 target_link_libraries(SecureNote PRIVATE Qt6::Widgets Qt6::Network
     securenote_http securenote_note_codec securenote_windows_preview OpenSSL::Crypto unofficial-sodium::sodium)

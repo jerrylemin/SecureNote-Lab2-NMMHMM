@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "KeyEnvelope.hpp"
 
 #include <openssl/evp.h>
@@ -58,6 +59,7 @@ QByteArray agreementPublicKey(QByteArrayView raw)
 
 QByteArray wrapKey(QByteArrayView recipient, QByteArrayView key, QByteArrayView context)
 {
+    trace::Scope observed(trace::Step::Wrap);
     if (recipient.size() != keySize || key.size() != keySize || context.empty())
         throw std::invalid_argument("Invalid HPKE envelope inputs");
     auto sender = setup(OSSL_HPKE_ROLE_SENDER);
@@ -75,6 +77,7 @@ QByteArray wrapKey(QByteArrayView recipient, QByteArrayView key, QByteArrayView 
 
 QByteArray unwrapKey(QByteArrayView recipient, QByteArrayView envelope, QByteArrayView context)
 {
+    trace::Scope observed(trace::Step::Unwrap);
     if (envelope.size() != keySize + sealedSize || context.empty())
         throw std::invalid_argument("Invalid HPKE envelope");
     auto key = privateKey(recipient);

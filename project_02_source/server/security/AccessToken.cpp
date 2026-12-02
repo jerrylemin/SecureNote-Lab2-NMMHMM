@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "AccessToken.hpp"
 
 #include <QJsonDocument>
@@ -32,6 +33,7 @@ QByteArray signature(QByteArrayView message, QByteArrayView key)
 
 QByteArray issueAccessToken(const AccessClaims& claims, QByteArrayView key)
 {
+    trace::Scope observed(trace::Step::IssueToken);
     if (!canonicalId(claims.userId) || !canonicalId(claims.sessionId) || claims.expiresAt < 1)
         throw std::invalid_argument("Invalid access claims");
     const QJsonObject payload{{"iss", "securenote"}, {"aud", "securenote-api"}, {"sub", claims.userId},
@@ -42,6 +44,7 @@ QByteArray issueAccessToken(const AccessClaims& claims, QByteArrayView key)
 
 AccessClaims verifyAccessToken(QByteArrayView token, QByteArrayView key, qint64 now)
 {
+    trace::Scope observed(trace::Step::VerifyToken);
     if (token.size() > 2048)
         throw std::invalid_argument("Invalid access token");
     const auto parts = token.toByteArray().split('.');

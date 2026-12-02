@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "Password.hpp"
 
 #include <sodium.h>
@@ -33,6 +34,7 @@ private:
 
 QByteArray hashPassword(QByteArrayView password, QByteArrayView pepper)
 {
+    trace::Scope observed(trace::Step::PasswordHash);
     const PasswordMaterial material(password, pepper);
     std::array<char, crypto_pwhash_STRBYTES> hash{};
     if (crypto_pwhash_str_alg(hash.data(), material.data(), material.size(),
@@ -44,10 +46,16 @@ QByteArray hashPassword(QByteArrayView password, QByteArrayView pepper)
 
 bool verifyPassword(QByteArrayView password, QByteArrayView pepper, QByteArrayView hash)
 {
-    if (!hash.startsWith("$argon2id$") || hash.size() >= crypto_pwhash_STRBYTES || hash.contains('\0'))
+    trace::Scope observed(trace::Step::PasswordCheck);
+    if (!hash.startsWith("$argon2id$") || hash.size() >= crypto_pwhash_STRBYTES || hash.contains('\0')) {
+        observed.failed();
         return false;
+    }
     const PasswordMaterial material(password, pepper);
     const auto terminated = hash.toByteArray();
-    return crypto_pwhash_str_verify(terminated.constData(), material.data(), material.size()) == 0;
+    const bool verified = crypto_pwhash_str_verify(terminated.constData(), material.data(), material.size()) == 0;
+    if (!verified)
+        observed.failed();
+    return verified;
 }
 }

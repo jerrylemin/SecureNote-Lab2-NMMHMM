@@ -30,3 +30,9 @@
 - `build.bat` và `test.bat` trả 0 trên MSVC Release x64. CTest đạt 14/14, gồm AES-GCM, X25519/HPKE, URL hết hạn và thu hồi. `Verify-SingleExe.ps1` xác nhận PE x64, 102 imports hệ thống và phiên bản 1.1.0.
 - GUI với dữ liệu kiểm thử riêng: Local Mode, đăng ký, đăng nhập, tìm kiếm, upload/download có SHA-256 trùng, mở hộp thoại chọn người nhận và thời hạn, xóa khỏi danh sách. Ảnh mới nằm tại D:\SecureNote-Build\output\screenshots-v1.1. Bài LAN trên hai máy vật lý chưa chạy.
 - Báo cáo 8 trang và ZIP bài nộp nằm trong D:\SecureNote-Build\output. [Release v1.1.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.1.0) dùng các gói phân phối công khai.
+
+## v1.2.0 · 03/12/2026
+
+- Live Dashboard Qt Widgets lấy sự kiện client và trace từ tiến trình HTTPS server riêng. Trace server đi theo phản hồi của client gửi yêu cầu. Crypto Inspector dùng trace tắt trong minh họa.
+- `build.bat` và `test.bat` trả 0 trên MSVC Release x64. CTest đạt 14/14, gồm ca tích hợp mới kiểm tra Argon2id, JWT và phản hồi từ chối. `Verify-SingleExe.ps1` báo PE x64, 102 imports hệ thống, phiên bản 1.2.0.
+- Đã chạy GUI với profile cô lập. Kiểm tra đăng ký, đăng nhập, ghi chú và danh sách mã hóa, tạo liên kết công khai, đối chiếu dữ liệu tải đã giải mã, bố trí hai cửa sổ, mở lại, tạm dừng, xóa lịch sử, thu nhỏ, phóng to, đổi kích thước và đăng xuất. Chia sẻ riêng tư được kiểm tra qua CTest trên một máy.

@@ -55,7 +55,7 @@ void NotesWindow::showDetails()
     const auto item = selected();
     if (item.isEmpty())
         return;
-    const auto name = selectedItem()->text();
+    const auto name = selectedItem()->data(Qt::UserRole + 2).toString();
     const auto folder = selectedItem()->data(Qt::UserRole + 1).toString();
     details(*this, tr("Chi tiết tệp"), tr("Tên: %1\nThư mục: %2\nID: %3\nDung lượng ciphertext: %4")
             .arg(name, folder.isEmpty() ? tr("Không thư mục") : folder, item.value("id").toString(),

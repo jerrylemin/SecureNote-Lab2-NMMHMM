@@ -22,7 +22,6 @@
 | client/ui/ShareStatus.cpp | Danh sách công khai/riêng tư, trạng thái, copy lại và thu hồi. |
 | client/ui/ShareDialogs.cpp | Nhập chính sách chia sẻ, xác minh fingerprint, tạo hoặc mở URL. |
 | client/ui/AccountDialogs.cpp | Đổi mật khẩu và thu hồi phiên qua API. |
-| client/ui/Appearance.cpp | Palette sáng/tối theo lựa chọn hoặc Windows. |
 | client/ui/NotePreview.cpp | Xem metadata đã giải mã, văn bản và ảnh. |
 | client/ui/PdfPreview.cpp | Windows Runtime dựng ảnh trang PDF đầu tiên. |
 | client/ui/WindowsImage.cpp | WIC giải mã PNG/JPEG với giới hạn pixel. |
@@ -51,3 +50,19 @@
 | server/shares/Shares.cpp | Kiểm tra chính sách và transaction giữ lượt tải. |
 
 Các header cùng tên mô tả hợp đồng và kiểu dữ liệu. Các tệp trong project_02_test kiểm tra mật mã, phân quyền, phiên và thời hạn. Khi debug network, chỉ ghi trạng thái HTTP, ID không bí mật và loại thao tác. Tránh in credential, URL fragment, JWT hoặc khóa.
+
+
+## Live Dashboard
+
+| Thành phần | Trách nhiệm |
+|---|---|
+| telemetry/Trace.hpp và Trace.cpp | Enum sự kiện, đo thời gian đơn điệu và hàng đợi RAM tối đa 512 mục. Mỗi yêu cầu được theo dõi giữ tối đa 48 sự kiện. |
+| server/application/RequestTrace.hpp | Gắn trace mã hóa dạng số vào phản hồi theo yêu cầu opt-in. Phản hồi thất bại chỉ gửi kết quả tổng quát cho thao tác. |
+| client/network/ApiClient.cpp | Đánh dấu yêu cầu khi có dashboard và đọc sự kiện sau kiểm tra pin TLS. |
+| client/ui/dashboard/Dashboard.cpp | Cửa sổ duy nhất, bố trí cạnh cửa sổ gọi và điều khiển hiển thị. |
+| Nodes.cpp và Layout.cpp | Nhãn, chi tiết và tọa độ node. |
+| Connections.cpp và Animations.cpp | Ánh xạ sự kiện sang đường đi và cập nhật animation. |
+| EventMonitor.cpp và EventLog.cpp | Nhận thông báo qua Qt queued invocation, giới hạn nhật ký 400 mục và hàng đợi animation 128 mục. |
+| Rendering.cpp | Vẽ bằng QGraphicsScene và QPainter, xử lý zoom và kéo. |
+
+Trace được giữ theo từng worker đang xử lý yêu cầu. Server trả trace trong chính phản hồi HTTPS đến client gửi yêu cầu đó. Sự kiện server hiện sau khi phản hồi đến, còn sự kiện client đến trong khi thao tác. Payload chỉ chứa enum bước và trạng thái, timestamp và thời lượng. Tiến độ byte được chuyển thành phần trăm phía client. Crypto Inspector tắt trace khi chạy dữ liệu minh họa.

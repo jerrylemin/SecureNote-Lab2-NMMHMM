@@ -1,3 +1,4 @@
+#include "dashboard/Dashboard.hpp"
 #include <QAction>
 #include "ConnectionWindow.hpp"
 #include "NotesWindow.hpp"
@@ -80,6 +81,7 @@ void ConnectionWindow::manageVault(bool restore)
 
 void ConnectionWindow::enableAuthentication(bool enabled)
 {
+    username_->setEnabled(enabled);
     register_->setEnabled(enabled);
     login_->setEnabled(enabled);
     resume_->setEnabled(enabled);
@@ -93,7 +95,7 @@ void ConnectionWindow::openNotes(const QString& vault)
         return;
     }
     enableAuthentication(false);
-    auto* notes = new NotesWindow(*client_, vault, [this, vault] {
+    auto* notes = new NotesWindow(*client_, vault, username_->text().trimmed(), [this, vault] {
         QFile::remove(vault + QStringLiteral(".session"));
         client_->onRefresh({});
         client_->send("POST", QStringLiteral("/api/v1/auth/logout"), {}, {},
@@ -104,6 +106,7 @@ void ConnectionWindow::openNotes(const QString& vault)
         });
     }, this);
     notes->show();
+    dashboard::alignWithOpenDashboard(*notes);
     status_->setText(tr("Đăng nhập thành công."));
 }
 

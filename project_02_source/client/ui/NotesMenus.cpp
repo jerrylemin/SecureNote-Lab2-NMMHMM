@@ -108,7 +108,7 @@ void NotesWindow::applyFilters()
     const auto folder = folders_->currentData().toString();
     for (int row = 0; row < notes_->count(); ++row) {
         auto* item = notes_->item(row);
-        item->setHidden(!item->text().contains(phrase, Qt::CaseInsensitive)
+        item->setHidden(!item->data(Qt::UserRole + 2).toString().contains(phrase, Qt::CaseInsensitive)
                         || (folders_->currentIndex() > 0 && item->data(Qt::UserRole + 1).toString() != folder));
     }
     for (auto* item : notes_->selectedItems()) {

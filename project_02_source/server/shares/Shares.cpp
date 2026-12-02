@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "Shares.hpp"
 #include "crypto/AesGcm.hpp"
 
@@ -51,6 +52,7 @@ Shares::Shares(QString database, QByteArray pepper)
 
 void Shares::create(const QString& owner, const ShareDraft& draft)
 {
+    trace::Scope observed(trace::Step::CreateLink);
     if (!canonicalId(draft.id) || !canonicalId(draft.noteId)
         || (!draft.recipient.isEmpty() && !canonicalId(draft.recipient))
         || draft.envelope.size() < 48 || draft.envelope.size() > 1024
@@ -80,6 +82,7 @@ void Shares::create(const QString& owner, const ShareDraft& draft)
 ShareGrant Shares::redeem(const QString& id, QByteArrayView capability, const QString& user,
                           QByteArrayView password, qint64 now)
 {
+    trace::Scope observed(trace::Step::RedeemLink);
     const auto hash = hashCapability(capability);
     Database database(database_);
     auto query = database.prepare(
@@ -129,6 +132,7 @@ ShareGrant Shares::redeem(const QString& id, QByteArrayView capability, const QS
 
 QString Shares::authorizeDownload(QByteArrayView ticket, const QString& user)
 {
+    trace::Scope observed(trace::Step::CheckDownload);
     Database database(database_);
     auto query = database.prepare(
         "SELECT n.id FROM downloads d JOIN shares s ON d.share_id=s.id JOIN notes n ON n.id=s.note_id "
@@ -178,6 +182,7 @@ void Shares::remove(const QString& owner, const QString& id)
 
 void Shares::revoke(const QString& owner, const QString& id)
 {
+    trace::Scope observed(trace::Step::RevokeLink);
     Database database(database_);
     auto query = database.prepare("UPDATE shares SET revoked=1 WHERE id=?1 AND note_id IN "
                                   "(SELECT id FROM notes WHERE owner_id=?2) RETURNING id");

@@ -2,7 +2,7 @@
 
 Ứng dụng C++20 và Qt Widgets để mã hóa tệp trên máy người dùng, lưu ciphertext trên máy chủ HTTPS và chia sẻ bằng liên kết có hạn. Xem [ma trận yêu cầu](docs/REQUIREMENTS_MATRIX.md) và [tiến độ kiểm thử](PROGRESS.md) để biết mức xác minh của checkout này.
 
-Tải bản [SecureNote v1.1.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.1.0), gồm EXE độc lập, installer, checksum và tài liệu relink.
+Tải bản [SecureNote v1.2.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.2.0), gồm EXE độc lập, installer, checksum và tài liệu relink.
 
 ## Build trên Windows x64
 
@@ -23,13 +23,21 @@ Qt được dựng với FEATURE_cxx20 để tương thích ABI coroutine với 
 - **Cục bộ.** Mở SecureNote.exe, chọn **Local Mode** rồi đăng ký và đăng nhập. Ứng dụng dùng cùng EXE để chạy máy chủ loopback.
 - **Máy chủ LAN.** Chọn **Host LAN**, chọn cổng và gửi địa chỉ HTTPS cùng fingerprint SHA-256 cho máy thứ hai qua kênh độc lập. Nếu hệ thống hiện hộp thoại firewall, chỉ cho phép trên mạng riêng được tin cậy.
 - **Kết nối LAN.** Dùng **Join LAN** hoặc nhập địa chỉ HTTPS. Đối chiếu fingerprint trước khi gửi thông tin đăng nhập. Discovery dùng UDP 45542 và chỉ cung cấp địa chỉ.
-- **Tệp.** Đăng nhập rồi chọn **Tải tệp lên**, viết ghi chú hoặc kéo thả tệp. SecureNote mã hóa tệp bằng AES-256-GCM trên máy khách. Dùng ô tìm kiếm để lọc theo tên. Chọn ghi chú để xem trước, tải về hoặc xóa. **Tùy chọn ghi chú** chứa đổi tên, chuyển thư mục, bộ lọc, sắp xếp, dạng lưới và thùng rác.
-- **Chia sẻ.** Chọn ghi chú và **Chia sẻ E2EE**. Chế độ riêng tư dùng X25519 (Diffie–Hellman) để bảo vệ khóa của ghi chú cho người nhận được chỉ định. Chọn thời hạn, số lượt và mật khẩu tùy chọn. Người nhận dùng **Mở liên kết tạm thời**. Để thu hồi, dán URL vào **Thu hồi liên kết**.
+- **Tệp.** Đăng nhập rồi chọn **Tải tệp lên**, viết ghi chú hoặc kéo thả tệp. SecureNote mã hóa tệp bằng AES-256-GCM trên máy khách. Danh sách hiển thị tên, dung lượng bản mã và trạng thái mã hóa. Dùng ô tìm kiếm để lọc theo tên. Tên tài khoản và **Đăng xuất** nằm ở thanh bên. Chọn ghi chú để xem trước, tải về hoặc xóa. **Tùy chọn ghi chú** chứa đổi tên, chuyển thư mục, bộ lọc, sắp xếp, dạng lưới và thùng rác.
+- **Chia sẻ.** Chọn ghi chú và **Tạo liên kết chia sẻ**, rồi chọn **Công khai** hoặc **Riêng tư bằng Diffie–Hellman**. Chế độ riêng tư dùng X25519 (Diffie–Hellman) để bảo vệ khóa của ghi chú cho người nhận được chỉ định. Chọn thời hạn, số lượt và mật khẩu tùy chọn. Người nhận dùng **Mở liên kết tạm thời**. Để thu hồi, dán URL vào **Thu hồi liên kết**.
 - **Xác minh khóa riêng tư.** Mỗi bên mở **Cài đặt nâng cao → Fingerprint danh tính** trong cửa sổ ghi chú và gửi qua kênh độc lập. Người gửi xác minh bộ khóa người nhận. Người nhận xác minh khóa ký của người gửi.
 
 Mỗi lượt được tính khi máy chủ cấp ticket tải hợp lệ. Các chunk tiếp theo vẫn kiểm tra thời hạn và trạng thái thu hồi. File plaintext đã lưu trước khi thu hồi vẫn nằm ở máy người nhận. Nếu kết nối lỗi, kiểm tra đúng cổng, cài đặt mạng riêng, và fingerprint. Giao diện cố định tiếng Việt và chế độ tối. **Crypto Inspector** nằm ở màn hình kết nối. **Cài đặt nâng cao** trên màn hình này chứa sao lưu vault, khôi phục vault và khôi phục phiên. Sau khi đăng nhập, menu cùng tên chứa đổi mật khẩu và quản lý phiên đăng nhập.
 
 Vault DPAPI thuộc về người dùng Windows đã tạo tài khoản. Để dùng khóa ở máy khác, chọn Sao lưu vault, đặt mật khẩu riêng và nhập bản sao mã hóa bằng Khôi phục vault trên máy đích. Đối chiếu fingerprint tài khoản sau khi khôi phục.
+
+## Live Dashboard
+
+Nhấn **Live Dashboard** ở màn hình kết nối hoặc cửa sổ ghi chú để mở cửa sổ độc lập. Có thể thu nhỏ, phóng to, đổi kích thước và mở lại bằng cùng nút. Cuộn để zoom, kéo nền để di chuyển và chọn node để xem mô tả. **Tạm dừng** giữ nguyên phần hiển thị. **Xóa lịch sử** xóa nhật ký và trạng thái sơ đồ.
+
+Bật dashboard trước khi đăng ký hoặc đăng nhập. Sau đó tải một tệp lên, tải về và thử tạo liên kết công khai hoặc riêng tư. Nhật ký phân biệt sự kiện client/máy chủ, tiến độ, thời gian và kết quả. Server gửi các bước đã thực thi trong phản hồi HTTPS tương ứng. Client A đại diện cho cửa sổ đang thao tác và Client B đại diện cho vai trò mở liên kết tại máy đang quan sát. Mỗi máy tham gia LAN có thể mở dashboard để quan sát yêu cầu của chính nó. Khi mở danh sách liên kết, dashboard ghi nhận liên kết hết hạn theo thời gian máy chủ trả về. Truy cập bị từ chối có thông báo chung.
+
+Màu xám biểu thị node chưa hoạt động, vàng biểu thị đang xử lý, xanh lá biểu thị thành công và đỏ biểu thị thất bại. Dashboard chạy trong SecureNote.exe. Đóng cửa sổ dừng thu thập mới, animation và rendering.
 
 ## Kiểm thử và đóng gói
 

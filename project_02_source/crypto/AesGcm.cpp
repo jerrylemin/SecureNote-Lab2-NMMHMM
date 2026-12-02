@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "AesGcm.hpp"
 
 #include <openssl/evp.h>
@@ -58,6 +59,7 @@ QByteArray randomBytes(int count)
 
 QByteArray seal(QByteArrayView key, QByteArrayView nonce, QByteArrayView plaintext, QByteArrayView aad)
 {
+    trace::Scope observed(trace::Step::Seal);
     const int size = length(plaintext);
     auto context = start(key, nonce, aad, true);
     QByteArray result(size + tagSize, Qt::Uninitialized);
@@ -75,6 +77,7 @@ QByteArray seal(QByteArrayView key, QByteArrayView nonce, QByteArrayView plainte
 
 QByteArray open(QByteArrayView key, QByteArrayView nonce, QByteArrayView ciphertext, QByteArrayView aad)
 {
+    trace::Scope observed(trace::Step::Open);
     if (ciphertext.size() < tagSize)
         throw std::invalid_argument("AES-GCM ciphertext has no complete tag");
     const int size = length(ciphertext) - tagSize;

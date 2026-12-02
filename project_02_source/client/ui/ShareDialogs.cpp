@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "ShareDialogs.hpp"
 #include "client/local_storage/IdentityVault.hpp"
 #include "client/network/ApiClient.hpp"
@@ -118,10 +119,18 @@ void submitShare(QWidget& window, ApiClient& api, const QString& vault, const QJ
 void shareNote(QWidget& window, ApiClient& api, const QString& vault, const QJsonObject& note)
 {
     bool ok = false;
-    const auto recipient = QInputDialog::getText(&window, QObject::tr("Tạo liên kết"),
-        QObject::tr("Tên tài khoản nhận riêng tư (để trống nếu dùng liên kết công khai)"), QLineEdit::Normal, {}, &ok);
+    const QStringList modes{QObject::tr("Công khai"), QObject::tr("Riêng tư bằng Diffie–Hellman")};
+    const auto mode = QInputDialog::getItem(&window, QObject::tr("Tạo liên kết chia sẻ"),
+        QObject::tr("Chế độ chia sẻ"), modes, 0, false, &ok);
     if (!ok)
         return;
+    QString recipient;
+    if (mode == modes.last()) {
+        recipient = QInputDialog::getText(&window, QObject::tr("Tạo liên kết chia sẻ"),
+            QObject::tr("Tên tài khoản nhận"), QLineEdit::Normal, {}, &ok).trimmed();
+        if (!ok || recipient.isEmpty())
+            return;
+    }
     const auto minutes = QInputDialog::getInt(&window, QObject::tr("Hết hạn"), QObject::tr("Số phút hiệu lực"),
                                               60, 1, 43200, 1, &ok);
     if (!ok)
@@ -158,7 +167,11 @@ void openShare(QWidget& window, ApiClient& api, const QString& vault)
     if (!ok)
         return;
     try {
-        auto link = parseShareLink(api.endpoint(), url.trimmed());
+        const auto parse = [&] {
+            trace::Scope observed(trace::Step::ParseLink);
+            return parseShareLink(api.endpoint(), url.trimmed());
+        };
+        auto link = parse();
         if (link.secret.isEmpty() && vault.isEmpty())
             throw std::invalid_argument("Đăng nhập bằng tài khoản nhận để mở liên kết riêng tư.");
         const auto password = QInputDialog::getText(&window, QObject::tr("Mật khẩu chia sẻ"),

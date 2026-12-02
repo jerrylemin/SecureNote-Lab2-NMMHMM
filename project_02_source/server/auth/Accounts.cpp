@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "Accounts.hpp"
 #include "crypto/AesGcm.hpp"
 #include "server/database/Database.hpp"
@@ -50,6 +51,7 @@ Accounts::Accounts(QString database, QByteArray pepper, QByteArray signingKey)
 
 QString Accounts::registerUser(const Credentials& credentials, QByteArrayView agreement, QByteArrayView signing)
 {
+    trace::Scope observed(trace::Step::Register);
     checkInput(credentials);
     if (agreement.size() != 32 || signing.size() != 32)
         throw std::invalid_argument("Invalid identity keys");
@@ -72,6 +74,7 @@ QString Accounts::registerUser(const Credentials& credentials, QByteArrayView ag
 
 Tokens Accounts::login(const Credentials& credentials)
 {
+    trace::Scope observed(trace::Step::Login);
     checkInput(credentials);
     Database database(database_);
     auto user = database.prepare("SELECT id, password_hash FROM users WHERE username = ?1");
@@ -129,6 +132,7 @@ Tokens Accounts::refresh(QByteArrayView old)
 
 QString Accounts::authenticate(QByteArrayView access)
 {
+    trace::Scope observed(trace::Step::Authenticate);
     const auto time = now();
     const auto claims = verifyAccessToken(access, signingKey_, time);
     Database database(database_);

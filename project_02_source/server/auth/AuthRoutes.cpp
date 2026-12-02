@@ -1,3 +1,4 @@
+#include "server/application/RequestTrace.hpp"
 #include "AuthRoutes.hpp"
 #include "Accounts.hpp"
 
@@ -116,12 +117,17 @@ void route(const char* path, const std::shared_ptr<AuthWorkers>& workers, Operat
                 AuthWorkers* state;
                 ~Slot() { --state->pending; }
             } slot{state};
+            trace::RequestTrace observed(request->getHeader(trace::requestHeader) == "1");
+            const Reply tracedReply = [&reply, &observed](const drogon::HttpResponsePtr& response) {
+                attachTrace(response, observed);
+                reply(response);
+            };
             try {
-                send(reply, drogon::k200OK, operation(request));
+                send(tracedReply, drogon::k200OK, operation(request));
             } catch (const std::invalid_argument&) {
-                error(reply, drogon::k400BadRequest, "Invalid request or credentials");
+                error(tracedReply, drogon::k400BadRequest, "Invalid request or credentials");
             } catch (const std::exception&) {
-                error(reply, drogon::k500InternalServerError, "Request failed");
+                error(tracedReply, drogon::k500InternalServerError, "Request failed");
             }
         });
     }, {drogon::Post});

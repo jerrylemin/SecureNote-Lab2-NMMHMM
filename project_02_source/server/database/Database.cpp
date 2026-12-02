@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "Database.hpp"
 
 #include <sqlite3.h>
@@ -33,6 +34,7 @@ Database::Database(const QString& file)
 
 Query Database::prepare(const char* sql)
 {
+    trace::Scope observed(trace::Step::Database);
     sqlite3_stmt* statement = nullptr;
     if (sqlite3_prepare_v2(database_.get(), sql, -1, &statement, nullptr) != SQLITE_OK)
         throw std::runtime_error("Could not prepare database operation");
@@ -41,6 +43,7 @@ Query Database::prepare(const char* sql)
 
 void Database::execute(const char* sql)
 {
+    trace::Scope observed(trace::Step::Database);
     if (sqlite3_exec(database_.get(), sql, nullptr, nullptr, nullptr) != SQLITE_OK)
         throw std::runtime_error("Database operation failed");
 }

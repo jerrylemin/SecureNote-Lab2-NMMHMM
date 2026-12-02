@@ -1,3 +1,4 @@
+#include "dashboard/Dashboard.hpp"
 #include "ConnectionWindow.hpp"
 #include "CryptoInspector.hpp"
 #include "ShareDialogs.hpp"
@@ -122,11 +123,14 @@ ConnectionWindow::ConnectionWindow()
     settings->addSeparator();
     settings->addAction(tr("Giới thiệu"), this, [this] {
         QMessageBox::about(this, tr("Giới thiệu SecureNote"),
-            tr("SecureNote 1.1.0\nỨng dụng mã hóa và chia sẻ tệp qua HTTPS.\n\n"
+            tr("SecureNote 1.2.0\nỨng dụng mã hóa và chia sẻ tệp qua HTTPS.\n\n"
                "Sử dụng Qt %1. Xem giấy phép và hướng dẫn relink đi kèm bản phân phối.")
                 .arg(QString::fromLatin1(qVersion())));
     });
+    auto* dashboardButton = new QPushButton(tr("Live Dashboard"), this);
+    connect(dashboardButton, &QPushButton::clicked, this, [this] { dashboard::open(*this); });
     tools->addWidget(inspect);
+    tools->addWidget(dashboardButton);
     tools->addStretch();
     tools->addWidget(advanced);
     page->addLayout(tools);

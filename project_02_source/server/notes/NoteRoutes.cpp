@@ -1,3 +1,4 @@
+#include "server/application/RequestTrace.hpp"
 #include "NoteRoutes.hpp"
 #include "NoteStorage.hpp"
 #include "server/auth/Accounts.hpp"
@@ -43,6 +44,7 @@ void route(const char* path, drogon::HttpMethod method, std::shared_ptr<Accounts
     drogon::app().registerHandler(path, [accounts, workers, op](const Request& request, Reply&& reply) {
         const auto respond = std::make_shared<Reply>(std::move(reply));
         const auto task = [accounts, request, op, respond] {
+            trace::RequestTrace observed(request->getHeader(trace::requestHeader) == "1");
             drogon::HttpResponsePtr response;
             try {
                 const auto header = QByteArray::fromStdString(request->getHeader("authorization"));
@@ -58,6 +60,7 @@ void route(const char* path, drogon::HttpMethod method, std::shared_ptr<Accounts
                 response->setStatusCode(drogon::k500InternalServerError);
             }
             response->addHeader("cache-control", "no-store");
+            attachTrace(response, observed);
             (*respond)(response);
         };
         if (!workers->tryStart(task)) {

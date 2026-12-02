@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "NoteStorage.hpp"
 #include "server/database/Database.hpp"
 #include "server/database/QueryValues.hpp"
@@ -77,6 +78,7 @@ QString NoteStorage::path(const QString& id, bool staging) const
 
 qint64 NoteStorage::writeChunk(const QString& owner, const QString& id, qint64 offset, QByteArrayView bytes)
 {
+    trace::Scope observed(trace::Step::Store);
     const auto staging = path(id, true);
     const auto finalName = path(id, false);
     QLockFile lock(staging + QStringLiteral(".lock"));
@@ -132,6 +134,7 @@ QByteArray NoteStorage::readSharedChunk(const QString& authorizedId, qint64 offs
 
 QByteArray NoteStorage::read(const QString& id, qint64 offset, qint64 expected)
 {
+    trace::Scope observed(trace::Step::Load);
     if (offset < 0 || offset >= expected)
         throw std::invalid_argument("Invalid chunk offset");
     QFile file(path(id, false));

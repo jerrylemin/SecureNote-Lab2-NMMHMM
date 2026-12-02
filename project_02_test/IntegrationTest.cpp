@@ -1,3 +1,5 @@
+#include "telemetry/Trace.hpp"
+#include <algorithm>
 #include "client/network/ApiClient.hpp"
 #include "client/notes/NoteCodec.hpp"
 #include "client/notes/ShareCodec.hpp"
@@ -108,6 +110,50 @@ public:
 private:
     QProcess process_;
 };
+}
+
+TEST(SecureNoteIntegration, DashboardReceivesScopedEventsFromServerProcess)
+{
+    using namespace sn::trace;
+    QTemporaryDir data(QStringLiteral("D:/SecureNote-Build/test-data/dashboard-XXXXXX"));
+    ASSERT_TRUE(data.isValid());
+    Instance server(data);
+    ASSERT_TRUE(server.start());
+    sn::ApiClient client(server.endpoint, server.pin);
+    const auto registerUser = [&](const QString& user) {
+        return post(client, "/api/v1/auth/register", {{"username", user}, {"password", "integration password"},
+            {"agreementKey", encoded(sn::agreementPublicKey(sn::randomBytes(32)))},
+            {"signingKey", encoded(sn::signingPublicKey(sn::randomBytes(32)))}});
+    };
+
+    ASSERT_EQ(registerUser("unobserved").status, 200);
+    EXPECT_TRUE(drain().isEmpty());
+    subscribe(true);
+    struct Unsubscribe { ~Unsubscribe() { subscribe(false); } } cleanup;
+    ASSERT_EQ(registerUser("observed").status, 200);
+    const auto registration = drain();
+    const auto has = [](const QVector<Event>& events, Step step, State state, bool server) {
+        return std::any_of(events.cbegin(), events.cend(), [=](const Event& event) {
+            return event.step == step && event.state == state && event.server == server && event.timestamp > 0;
+        });
+    };
+    EXPECT_TRUE(has(registration, Step::Request, State::Running, false));
+    EXPECT_TRUE(has(registration, Step::PasswordHash, State::Success, true));
+    EXPECT_TRUE(has(registration, Step::Register, State::Success, true));
+    EXPECT_TRUE(has(registration, Step::Response, State::Success, false));
+
+    const auto login = [&](const QString& user, const QString& password) {
+        return post(client, "/api/v1/auth/login", {{"username", user}, {"password", password}});
+    };
+    ASSERT_EQ(login("observed", "incorrect integration password").status, 400);
+    const auto denied = drain();
+    EXPECT_TRUE(has(denied, Step::Login, State::Failure, true));
+    EXPECT_TRUE(has(denied, Step::Response, State::Failure, false));
+    EXPECT_FALSE(has(denied, Step::PasswordCheck, State::Failure, true));
+    ASSERT_EQ(login("observed", "integration password").status, 200);
+    const auto signedIn = drain();
+    EXPECT_TRUE(has(signedIn, Step::PasswordCheck, State::Success, true));
+    EXPECT_TRUE(has(signedIn, Step::IssueToken, State::Success, true));
 }
 
 TEST(SecureNoteIntegration, RegistersTwoAccountsSharesEncryptedBytesAndRestarts)

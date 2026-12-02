@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "ShareStatus.hpp"
 #include "client/local_storage/IdentityVault.hpp"
 #include "client/notes/NoteCodec.hpp"
@@ -23,8 +24,10 @@ QString state(const QJsonObject& share, qint64 now)
 {
     if (share.value("revoked").toBool())
         return QObject::tr("Đã thu hồi");
-    if (share.value("expires").toInteger() <= now)
+    if (share.value("expires").toInteger() <= now) {
+        trace::record(trace::Step::ExpiredLink, trace::State::Failure);
         return QObject::tr("Đã hết hạn");
+    }
     if (share.value("remaining").toInteger() <= 0)
         return QObject::tr("Đã hết lượt");
     return QObject::tr("Đang hoạt động");

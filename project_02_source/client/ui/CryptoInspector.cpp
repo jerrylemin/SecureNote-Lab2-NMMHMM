@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "CryptoInspector.hpp"
 #include "crypto/AesGcm.hpp"
 #include "crypto/KeyEnvelope.hpp"
@@ -45,6 +46,7 @@ QString agreementDemo()
 
 QString showDemo(const QByteArray& plaintext, const QDateTime& expires)
 {
+    const sn::trace::Silence illustration;
     const DemoKey fileKey;
     const DemoKey recipientPrivate;
     const auto nonce = sn::randomBytes(12);

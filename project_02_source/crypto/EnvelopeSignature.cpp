@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "EnvelopeSignature.hpp"
 
 #include <sodium.h>
@@ -50,6 +51,7 @@ QByteArray signingPublicKey(QByteArrayView seed)
 
 QByteArray signEnvelope(QByteArrayView seed, QByteArrayView context, QByteArrayView envelope)
 {
+    trace::Scope observed(trace::Step::Sign);
     const SigningPair pair(seed);
     const auto message = signedMessage(context, envelope);
     QByteArray signature(crypto_sign_BYTES, Qt::Uninitialized);
@@ -62,11 +64,17 @@ QByteArray signEnvelope(QByteArrayView seed, QByteArrayView context, QByteArrayV
 bool verifyEnvelope(QByteArrayView publicKey, QByteArrayView context, QByteArrayView envelope,
                     QByteArrayView signature)
 {
-    if (publicKey.size() != crypto_sign_PUBLICKEYBYTES || signature.size() != crypto_sign_BYTES)
+    trace::Scope observed(trace::Step::VerifySignature);
+    if (publicKey.size() != crypto_sign_PUBLICKEYBYTES || signature.size() != crypto_sign_BYTES) {
+        observed.failed();
         return false;
+    }
     if (sodium_init() < 0)
         throw std::runtime_error("Could not initialize libsodium");
     const auto message = signedMessage(context, envelope);
-    return crypto_sign_verify_detached(bytes(signature), bytes(message), message.size(), bytes(publicKey)) == 0;
+    const bool verified = crypto_sign_verify_detached(bytes(signature), bytes(message), message.size(), bytes(publicKey)) == 0;
+    if (!verified)
+        observed.failed();
+    return verified;
 }
 }

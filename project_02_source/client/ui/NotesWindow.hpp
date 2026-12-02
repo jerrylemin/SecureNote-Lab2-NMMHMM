@@ -21,7 +21,7 @@ class NoteTransfer;
 
 class NotesWindow : public QWidget {
 public:
-    NotesWindow(ApiClient& api, QString vault, std::function<void()> closed, QWidget* parent);
+    NotesWindow(ApiClient& api, QString vault, QString username, std::function<void()> closed, QWidget* parent);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -73,6 +73,7 @@ private:
     QPushButton* advanced_;
     QPushButton* purge_;
     QPushButton* cancel_;
+    QPushButton* logout_;
     QProgressBar* progress_;
     NoteTransfer* transfer_ = nullptr;
     bool showingTrash_ = false;

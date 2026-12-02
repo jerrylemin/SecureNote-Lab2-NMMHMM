@@ -1,3 +1,4 @@
+#include "telemetry/Trace.hpp"
 #include "NoteTransfer.hpp"
 #include "NoteCodec.hpp"
 #include "client/network/ApiClient.hpp"
@@ -108,7 +109,10 @@ void NoteTransfer::uploadSource(QString name, QByteArray privateKey,
         } wipe{privateKey};
         const auto publicKey = agreementPublicKey(privateKey);
         id_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        key_ = randomBytes(32);
+        {
+            trace::Scope observed(trace::Step::GenerateKey);
+            key_ = randomBytes(32);
+        }
         auto input = source();
         auto temp = std::make_unique<QTemporaryFile>();
         if (!input->open(QIODevice::ReadOnly) || !temp->open())
@@ -152,8 +156,10 @@ void NoteTransfer::uploadNext()
             return;
         }
         offset_ += count;
+        const auto percent = static_cast<int>(offset_ * 100 / size_);
+        trace::record(trace::Step::Upload, trace::State::Success, 0, percent);
         if (progress_)
-            progress_(static_cast<int>(offset_ * 100 / size_));
+            progress_(percent);
         if (QJsonDocument::fromJson(response).object().value("received").toInteger(-1) != offset_) {
             finish(tr("Máy chủ trả về vị trí ciphertext không hợp lệ."));
             return;
@@ -216,8 +222,10 @@ void NoteTransfer::downloadNext()
             return;
         }
         offset_ += count;
+        const auto percent = static_cast<int>(offset_ * 100 / size_);
+        trace::record(trace::Step::Download, trace::State::Success, 0, percent);
         if (progress_)
-            progress_(static_cast<int>(offset_ * 100 / size_));
+            progress_(percent);
         if (offset_ == size_)
             decryptDownload();
         else
