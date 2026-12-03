@@ -5,9 +5,12 @@
 #include <QTimer>
 #include <QStringList>
 #include <functional>
+#include <memory>
 #include <utility>
 
 namespace sn {
+class Discovery;
+
 class ApiClient : public QObject {
 public:
     using Finished = std::function<void(int status, QByteArray body, QString error)>;
@@ -20,9 +23,12 @@ public:
     const QStringList& activity() const { return activity_; }
     void restoreSession(QByteArrayView refresh, Finished finished);
     void onRefresh(std::function<void(QByteArrayView)> handler) { changed_ = std::move(handler); }
+    void enableLanRecovery();
     void setTokens(QByteArray access, QByteArray refresh);
 
 private:
+    void recoverLan();
+
     QUrl endpoint_;
     QByteArray fingerprint_;
     QByteArray accessToken_;
@@ -33,5 +39,8 @@ private:
     quint64 tokenRevision_ = 0;
     QStringList activity_;
     QNetworkAccessManager network_;
+    std::unique_ptr<Discovery> lanDiscovery_;
+    QTimer recoveryCooldown_;
+    bool recovering_ = false;
 };
 }

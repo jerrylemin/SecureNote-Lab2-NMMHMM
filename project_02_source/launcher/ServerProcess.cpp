@@ -1,5 +1,6 @@
 #include "ServerProcess.hpp"
 #include "TlsIdentity.hpp"
+#include "discovery/Discovery.hpp"
 #include "StopEvent.hpp"
 #include "shared/RuntimePaths.hpp"
 #include <QUuid>
@@ -34,14 +35,21 @@ ServerProcess::~ServerProcess()
     }
 }
 
+quint16 ServerProcess::availablePort(bool allowLan)
+{
+    QTcpServer probe;
+    const auto address = allowLan ? QHostAddress::AnyIPv4 : QHostAddress::LocalHost;
+    for (quint16 port = firstLanPort; port <= (allowLan ? lastLanPort : firstLanPort); ++port) {
+        if (probe.listen(address, port))
+            return port;
+    }
+    throw std::runtime_error("Không còn cổng HTTPS khả dụng. Hãy dừng phiên Host LAN khác trên máy này rồi thử lại.");
+}
+
 QByteArray ServerProcess::start(bool allowLan, quint16 port)
 {
     if (process_.state() != QProcess::NotRunning)
         throw std::invalid_argument("Máy chủ đang chạy.");
-    QTcpServer probe;
-    if (!probe.listen(allowLan ? QHostAddress::AnyIPv4 : QHostAddress::LocalHost, port))
-        throw std::runtime_error("Cổng HTTPS đang được sử dụng hoặc hệ thống không cho phép lắng nghe.");
-    probe.close();
     const auto applicationData = applicationDataDirectory();
     const QDir data(QDir(applicationData).filePath("server"));
     if (applicationData.isEmpty() || !QDir().mkpath(data.absolutePath()))
@@ -60,11 +68,14 @@ QByteArray ServerProcess::start(bool allowLan, quint16 port)
         stopEvent_ = std::make_unique<StopEvent>(eventName, true);
         process_.setProgram(QCoreApplication::applicationFilePath());
         process_.setWorkingDirectory(data.absolutePath());
-        process_.setArguments({"--server-only", "--listen", allowLan ? "0.0.0.0" : "127.0.0.1",
+        QStringList arguments{"--server-only", "--listen", allowLan ? "0.0.0.0" : "127.0.0.1",
                                "--port", QString::number(port), "--certificate", certificate,
                                "--private-key", key, "--database", data.filePath("server.sqlite"),
                                "--auth-secrets", data.filePath("server-secrets.vault"),
-                               "--storage", data.filePath("files"), "--stop-event", eventName});
+                               "--storage", data.filePath("files"), "--stop-event", eventName};
+        if (allowLan)
+            arguments.append("--lan-only");
+        process_.setArguments(arguments);
         process_.start();
         return pin;
     } catch (...) {

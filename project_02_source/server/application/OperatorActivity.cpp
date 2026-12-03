@@ -14,7 +14,12 @@ namespace sn::telemetry {
 namespace {
 thread_local Activity* current = nullptr;
 QMutex mutex;
-QHash<QString, QHash<QString, qint64>> sessions;
+struct SessionPresence {
+    QString ip;
+    qint64 seen = 0;
+};
+QHash<QString, QHash<QString, SessionPresence>> sessions;
+QHash<QString, QHash<QString, qint64>> devices;
 QHash<QString, qint64> connectedAt;
 QHash<QString, qint64> lastSeen;
 QQueue<QString> order;
@@ -29,7 +34,7 @@ void prune(qint64 now)
     for (auto account = sessions.begin(); account != sessions.end();) {
         auto& active = account.value();
         for (auto session = active.begin(); session != active.end();) {
-            if (now - session.value() > timeout)
+            if (now - session->seen > timeout)
                 session = active.erase(session);
             else
                 ++session;
@@ -43,7 +48,7 @@ void prune(qint64 now)
 }
 
 Activity::Activity(const drogon::HttpRequestPtr& request)
-    : previous_(current), started_(QDateTime::currentMSecsSinceEpoch())
+    : previous_(current), peerIp_(QString::fromStdString(request->peerAddr().toIp())), started_(QDateTime::currentMSecsSinceEpoch())
 {
     current = this;
     clock_.start();
@@ -100,10 +105,20 @@ void Activity::presence(const QString& account, const QString& session, bool con
     QMutexLocker guard(&mutex);
     prune(now);
     lastSeen[account] = now;
+    auto& seen = devices[account];
+    seen[current->peerIp_] = now;
+    if (seen.size() > 32) {
+        auto oldest = seen.begin();
+        for (auto it = seen.begin(); it != seen.end(); ++it) {
+            if (it.value() < oldest.value())
+                oldest = it;
+        }
+        seen.erase(oldest);
+    }
     if (connected) {
         if (!sessions.contains(account))
             connectedAt[account] = now;
-        sessions[account][session] = now;
+        sessions[account][session] = {current->peerIp_, now};
     } else if (auto it = sessions.find(account); it != sessions.end()) {
         it->remove(session);
         if (it->isEmpty())
@@ -143,6 +158,7 @@ void Activity::finish(int status, const trace::RequestTrace& observed)
     operation["state"] = state;
     operation["elapsed"] = qMax<qint64>(0, started_ - operation.value("started").toInteger() + clock_.elapsed());
     operation["updated"] = now;
+    operation["peerIp"] = peerIp_;
     auto steps = operation.value("steps").toArray();
     const auto append = [&](QJsonArray step) {
         if (steps.size() >= 96) {
@@ -157,12 +173,12 @@ void Activity::finish(int status, const trace::RequestTrace& observed)
             continue;
         bool validStep, validState, validTime;
         const auto step = fields[0].toInt(&validStep);
-        const auto state = fields[1].toInt(&validState);
+        const auto stageState = fields[1].toInt(&validState);
         const auto time = fields[2].toLongLong(&validTime);
         if (validStep && validState && validTime && step >= 0 && step < static_cast<int>(trace::Step::Count)
-            && trace::isClientStage(static_cast<trace::Step>(step)) && state >= 1 && state <= 2
+            && trace::isClientStage(static_cast<trace::Step>(step)) && stageState >= 1 && stageState <= 2
             && time >= 0 && time <= 86400000)
-            append(QJsonArray{step, state, started_, time, false});
+            append(QJsonArray{step, stageState, started_, time, false});
     }
     for (const auto& item : observed.events()) {
         append(QJsonArray{static_cast<int>(item.step), static_cast<int>(item.state),
@@ -188,6 +204,7 @@ QJsonObject snapshot(const QString& database)
     prune(now);
     QJsonArray accounts;
     QJsonArray history;
+    QJsonArray peers;
     QHash<QString, QString> names;
     qsizetype connections = 0;
     for (const auto& [id, name] : users) {
@@ -197,6 +214,17 @@ QJsonObject snapshot(const QString& database)
         connections += count;
         accounts.append(QJsonObject{{"name", name}, {"online", count > 0},
                                      {"connected", connectedAt.value(id)}, {"last", lastSeen.value(id)}});
+        QHash<QString, int> byIp;
+        if (active != sessions.cend()) {
+            for (const auto& session : active.value())
+                ++byIp[session.ip];
+        }
+        const auto observed = devices.value(id);
+        for (auto it = observed.cbegin(); it != observed.cend(); ++it) {
+            const auto countAtIp = byIp.value(it.key());
+            peers.append(QJsonObject{{"account", name}, {"ip", it.key()}, {"sessions", countAtIp},
+                                     {"online", countAtIp > 0}, {"last", it.value()}});
+        }
     }
     for (const auto& key : order) {
         auto item = operations.value(key);
@@ -208,7 +236,7 @@ QJsonObject snapshot(const QString& database)
             item["state"] = 2;
         history.append(item);
     }
-    return {{"accounts", accounts}, {"history", history}, {"connections", connections},
+    return {{"accounts", accounts}, {"peers", peers}, {"history", history}, {"connections", connections},
             {"online", sessions.size()}, {"uploads", uploads}, {"downloads", downloads}, {"shares", shares}};
 }
 }

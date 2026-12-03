@@ -1,3 +1,4 @@
+#include "launcher/LanFirewall.hpp"
 #include "client/ui/ConnectionWindow.hpp"
 #include "client/ui/Appearance.hpp"
 #include "shared/RuntimePaths.hpp"
@@ -11,6 +12,12 @@
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 3 && QByteArrayView(argv[1]) == "--configure-lan-firewall") {
+            QCoreApplication helper(argc, argv);
+            bool ok = false;
+            const auto port = QByteArray(argv[2]).toUShort(&ok);
+            return ok ? sn::configureLanFirewall(port) : 1;
+        }
         for (int index = 1; index < argc; ++index) {
             if (QByteArrayView(argv[index]) == "--server-only")
                 return runServer(argc, argv);

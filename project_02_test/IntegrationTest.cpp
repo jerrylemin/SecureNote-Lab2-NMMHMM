@@ -1,3 +1,5 @@
+#include "discovery/Discovery.hpp"
+#include "launcher/ServerProcess.hpp"
 #include "telemetry/Trace.hpp"
 #include "telemetry/DashboardProtocol.hpp"
 #include <QLocalSocket>
@@ -135,6 +137,47 @@ private:
 };
 }
 
+TEST(SecureNoteIntegration, HostSelectsAnotherPortWhenDefaultIsBusy)
+{
+    QTcpServer occupied;
+    ASSERT_TRUE(occupied.listen(QHostAddress::AnyIPv4, sn::firstLanPort));
+    const auto selected = sn::ServerProcess::availablePort(true);
+    EXPECT_GT(selected, sn::firstLanPort);
+    EXPECT_LE(selected, sn::lastLanPort);
+    QTcpServer selectedListener;
+    EXPECT_TRUE(selectedListener.listen(QHostAddress::AnyIPv4, selected));
+}
+
+TEST(SecureNoteIntegration, DiscoveryFallsBackAndReleasesPort)
+{
+    QUdpSocket occupied;
+    ASSERT_TRUE(occupied.bind(QHostAddress::AnyIPv4, sn::firstDiscoveryPort, QUdpSocket::DontShareAddress));
+    sn::Discovery discovery;
+    ASSERT_TRUE(discovery.advertise(sn::firstLanPort));
+    QUdpSocket probe;
+    EXPECT_FALSE(probe.bind(QHostAddress::AnyIPv4, sn::firstDiscoveryPort + 1, QUdpSocket::DontShareAddress));
+    discovery.stop();
+    EXPECT_TRUE(probe.bind(QHostAddress::AnyIPv4, sn::firstDiscoveryPort + 1, QUdpSocket::DontShareAddress));
+}
+
+TEST(SecureNoteIntegration, LanInventoryExcludesUnusableAddresses)
+{
+    EXPECT_TRUE(sn::acceptsLanPeer(QHostAddress::LocalHost, QHostAddress::LocalHost));
+    EXPECT_FALSE(sn::acceptsLanPeer(QHostAddress::LocalHost, QHostAddress("169.254.10.200")));
+    EXPECT_FALSE(sn::acceptsLanPeer(QHostAddress::AnyIPv4, QHostAddress::LocalHost));
+    const auto all = sn::lanEndpoints(sn::firstLanPort);
+    for (const auto& url : all) {
+        const QUrl endpoint(url);
+        const QHostAddress ip(endpoint.host());
+        EXPECT_EQ(ip.protocol(), QAbstractSocket::IPv4Protocol);
+        EXPECT_FALSE(ip.isLoopback());
+        EXPECT_FALSE(ip.isLinkLocal());
+        EXPECT_EQ(endpoint.port(), sn::firstLanPort);
+    }
+    for (const auto& url : sn::lanEndpoints(sn::firstLanPort, true))
+        EXPECT_TRUE(all.contains(url));
+}
+
 TEST(SecureNoteIntegration, DashboardReceivesScopedEventsFromServerProcess)
 {
     using namespace sn::trace;
@@ -178,7 +221,17 @@ TEST(SecureNoteIntegration, DashboardReceivesScopedEventsFromServerProcess)
     EXPECT_TRUE(has(denied, Step::Login, State::Failure, true));
     EXPECT_TRUE(has(denied, Step::Response, State::Failure, false));
     EXPECT_FALSE(has(denied, Step::PasswordCheck, State::Failure, true));
-    ASSERT_EQ(login("observed", "integration password").status, 200);
+    const auto authenticated = login("observed", "integration password");
+    ASSERT_EQ(authenticated.status, 200);
+    const auto snapshot = dashboardSnapshot(data);
+    const auto peers = snapshot.value("peers").toArray();
+    ASSERT_EQ(peers.size(), 1);
+    const auto peer = peers.first().toObject();
+    EXPECT_EQ(peer.value("account").toString(), QStringLiteral("observed"));
+    EXPECT_EQ(peer.value("ip").toString(), server.endpoint.host());
+    EXPECT_TRUE(peer.value("online").toBool());
+    EXPECT_EQ(peer.value("sessions").toInt(), 1);
+    EXPECT_FALSE(peer.contains("sessionId"));
     const auto signedIn = drain();
     ASSERT_FALSE(signedIn.isEmpty());
     const auto loginFlow = signedIn.first().flow;
@@ -189,6 +242,13 @@ TEST(SecureNoteIntegration, DashboardReceivesScopedEventsFromServerProcess)
     EXPECT_EQ(signedIn.last().step, Step::Response);
     EXPECT_TRUE(has(signedIn, Step::PasswordCheck, State::Success, true));
     EXPECT_TRUE(has(signedIn, Step::IssueToken, State::Success, true));
+    client.setTokens(authenticated.json().value("access").toString().toLatin1(), {});
+    ASSERT_EQ(post(client, "/api/v1/auth/logout", {}).status, 200);
+    QThread::msleep(550);
+    const auto offline = dashboardSnapshot(data).value("peers").toArray();
+    ASSERT_EQ(offline.size(), 1);
+    EXPECT_FALSE(offline.first().toObject().value("online").toBool());
+    EXPECT_EQ(offline.first().toObject().value("sessions").toInt(), 0);
 }
 
 TEST(SecureNoteIntegration, RegistersTwoAccountsSharesEncryptedBytesAndRestarts)

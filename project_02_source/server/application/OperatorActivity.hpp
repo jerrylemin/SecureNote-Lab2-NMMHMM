@@ -19,6 +19,7 @@ public:
     static void presence(const QString& accountId, const QString& sessionId, bool connected);
 private:
     Activity* previous_;
+    QString peerIp_;
     QString account_;
     QString recipient_;
     QString sender_;

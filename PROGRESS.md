@@ -36,3 +36,11 @@
 - Live Dashboard Qt Widgets lấy sự kiện client và trace từ tiến trình HTTPS server riêng. Trace server đi theo phản hồi của client gửi yêu cầu. Crypto Inspector dùng trace tắt trong minh họa.
 - `build.bat` và `test.bat` trả 0 trên MSVC Release x64. CTest đạt 14/14, gồm ca tích hợp mới kiểm tra Argon2id, JWT và phản hồi từ chối. `Verify-SingleExe.ps1` báo PE x64, 102 imports hệ thống, phiên bản 1.2.0.
 - Đã chạy GUI với profile cô lập. Kiểm tra đăng ký, đăng nhập, ghi chú và danh sách mã hóa, tạo liên kết công khai, đối chiếu dữ liệu tải đã giải mã, bố trí hai cửa sổ, mở lại, tạm dừng, xóa lịch sử, thu nhỏ, phóng to, đổi kích thước và đăng xuất. Chia sẻ riêng tư được kiểm tra qua CTest trên một máy.
+
+## v1.4.0 · Host LAN, Join LAN và Global Live Dashboard · 03/12/2026
+
+- Host LAN lọc card Ethernet/Wi-Fi vật lý và chỉ phục vụ localhost hoặc subnet của card ở hồ sơ Private. Windows có thể yêu cầu UAC để thêm quy tắc Firewall giới hạn theo tệp EXE, cổng và subnet. Join LAN khám phá theo từng card và giữ xác minh TLS theo fingerprint đã xác nhận.
+- Khi IP máy chủ thay đổi, client LAN tìm lại địa chỉ và kiểm tra cùng fingerprint trước khi đổi đích. Các thao tác đã thất bại cần được thực hiện lại từ giao diện.
+- Dashboard cục bộ hiển thị địa chỉ IP do máy chủ quan sát, tài khoản và số phiên theo từng địa chỉ. Kênh telemetry hiện vẫn là Windows named pipe giới hạn theo SID. Truy cập Dashboard từ máy khác đang chờ xác nhận cơ chế cấp quyền giám sát.
+- `build.bat` thành công. `test.bat` đạt 14/14 CTest, gồm các ca tích hợp xung đột cổng HTTPS/UDP, xác minh fingerprint và snapshot trạng thái Online/Offline. `Verify-SingleExe.ps1` xác nhận hai EXE x64 chỉ dùng thư viện hệ thống. Cả hai EXE khởi động với PATH chỉ chứa thư mục Windows.
+- Chưa nghiệm thu Host/Join trên hai máy vật lý, hộp thoại UAC thực tế và quá trình dò lại sau khi IP thay đổi.

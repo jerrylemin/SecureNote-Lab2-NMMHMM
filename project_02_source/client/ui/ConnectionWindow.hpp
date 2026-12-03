@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QTimer>
+
 #include <QWidget>
 #include <QByteArray>
 #include "launcher/ServerProcess.hpp"
@@ -22,7 +24,9 @@ public:
     void setServer(const QString& endpoint, const QByteArray& fingerprint);
 
 private:
-    void checkReadiness(ApiClient* readiness, QString online, int attempts);
+    void checkReadiness(ApiClient* readiness, quint16 lanPort, int attempts);
+    void updateHostLan();
+    QString hostSessionSummary() const;
     QString vaultPath(const QByteArray& pin, const QString& username) const;
     QByteArray verifiedPin() const;
     void manageVault(bool restore);
@@ -45,6 +49,14 @@ private:
     QAction* resume_;
     ServerProcess server_;
     Discovery discovery_;
+    QTimer hostMonitor_;
+    QStringList hostAddresses_;
+    QString joinedEndpoint_;
+    quint16 hostPort_ = 0;
+    qint64 hostSessions_ = -1;
+    bool reportedLanOffline_ = false;
+    bool starting_ = false;
+    bool advertising_ = false;
     ApiClient* client_ = nullptr;
 };
 }

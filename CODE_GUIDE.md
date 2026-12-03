@@ -9,9 +9,10 @@
 | shared/RuntimePaths.hpp | Chọn thư mục dữ liệu người dùng hoặc profile kiểm thử cô lập. |
 | launcher/ServerProcess.cpp | ServerProcess quản lý QProcess và thư mục dữ liệu cục bộ. |
 | launcher/TlsIdentity.cpp | ensureTlsIdentity tạo X.509 và trả fingerprint SHA-256. |
-| discovery/Discovery.cpp | Discovery phát và nhận gợi ý địa chỉ UDP. |
+| discovery/Discovery.cpp | Discovery phát và nhận gợi ý địa chỉ UDP theo card Ethernet/Wi-Fi. Host giới hạn peer LAN theo subnet IPv4 của card có hồ sơ Private. |
+| launcher/LanFirewall.cpp | Kiểm tra quy tắc Windows Firewall và yêu cầu nâng quyền khi cần thêm quy tắc cho EXE, cổng và subnet của mạng Private. |
 | client/ui/ConnectionWindow.cpp | Bố cục kết nối và các tùy chọn giao diện. |
-| client/ui/ConnectionStartup.cpp | Khởi động local/LAN, chờ health qua HTTPS và hiển thị địa chỉ. |
+| client/ui/ConnectionStartup.cpp | Khởi động local/LAN, chờ health qua HTTPS và hiển thị địa chỉ. ApiClient kiểm tra fingerprint TLS đã lưu trước khi đổi sang địa chỉ host mới tìm được. |
 | client/ui/ConnectionAccount.cpp | Tạo tài khoản, đăng nhập, vault, khôi phục và lưu phiên DPAPI. |
 | client/ui/NotesWindow.cpp | Danh sách, giải mã metadata, tìm kiếm và chọn ghi chú. |
 | client/ui/NotesWindowEdit.cpp | Đổi metadata, chuyển thư mục, khôi phục và xóa. |

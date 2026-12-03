@@ -186,12 +186,16 @@ void ConnectionWindow::authenticate(bool registering, bool restoring, QString re
         delete client_;
         client_ = nullptr;
         client_ = new ApiClient(endpoint, pin, this);
+        const bool joinedLan = !joinedEndpoint_.isEmpty() && endpoint.toString() == joinedEndpoint_;
+        if (joinedLan)
+            client_->enableLanRecovery();
         const auto sessionPath = vault + QStringLiteral(".session");
-        const auto remember = [this, sessionPath, endpoint, pin](QByteArrayView token) {
+        const auto remember = [this, sessionPath, pin, joinedLan](QByteArrayView token) {
             try {
                 storeLocalSecret(sessionPath, token);
                 QSettings settings;
-                settings.setValue("server/url", endpoint.toString());
+                settings.setValue("server/url", client_->endpoint().toString());
+                settings.setValue("server/lan", joinedLan);
                 settings.setValue("server/pin", QString::fromLatin1(pin.toHex()));
                 settings.remove("server/user");
             } catch (const std::exception& error) {

@@ -35,9 +35,9 @@ DashboardWindow::DashboardWindow(QString database) : endpoint_(telemetry::pipeNa
     auto* tabs = new QTabWidget(this);
     auto* overview = new QWidget(tabs);
     auto* overviewLayout = new QVBoxLayout(overview);
-    accounts_ = new QTableWidget(0, 4, overview);
-    accounts_->setAccessibleName(tr("Tài khoản máy chủ"));
-    accounts_->setHorizontalHeaderLabels({tr("Tài khoản"), tr("Trạng thái"), tr("Kết nối gần nhất"), tr("Hoạt động gần nhất")});
+    accounts_ = new QTableWidget(0, 5, overview);
+    accounts_->setAccessibleName(tr("Máy tính có phiên SecureNote"));
+    accounts_->setHorizontalHeaderLabels({tr("IP quan sát được"), tr("Tài khoản"), tr("Trạng thái"), tr("Phiên đang hoạt động"), tr("Lần cuối thấy")});
     accounts_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     accounts_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     overviewLayout->addWidget(accounts_, 1);
@@ -66,7 +66,7 @@ DashboardWindow::DashboardWindow(QString database) : endpoint_(telemetry::pipeNa
     pollTimer_.start(1000);
     connect(&animationTimer_, &QTimer::timeout, this, [this, tabs, overview] {
         if (tabs->currentWidget() == overview && !pulses_.isEmpty())
-            drawTopology(accountSnapshot_);
+            drawTopology(peerSnapshot_);
     });
     animationTimer_.start(80);
     QTimer::singleShot(0, this, &DashboardWindow::poll);
@@ -107,15 +107,15 @@ void DashboardWindow::render(const QJsonObject& snapshot)
         .arg(snapshot.value("online").toInteger()).arg(snapshot.value("connections").toInteger())
         .arg(snapshot.value("uploads").toInteger()).arg(snapshot.value("downloads").toInteger())
         .arg(snapshot.value("shares").toInteger()));
-    const auto users = snapshot.value("accounts").toArray();
-    if (users != accountSnapshot_ || accounts_->rowCount() == 0) {
-        accountSnapshot_ = users;
+    const auto users = snapshot.value("peers").toArray();
+    if (users != peerSnapshot_ || accounts_->rowCount() == 0) {
+        peerSnapshot_ = users;
         accounts_->setRowCount(static_cast<int>(users.size()));
         for (int i = 0; i < users.size(); ++i) {
             const auto user = users[i].toObject();
-            const QStringList values{user.value("name").toString(),
+            const QStringList values{user.value("ip").toString(), user.value("account").toString(),
                                      user.value("online").toBool() ? tr("Online") : tr("Offline"),
-                                     displayTime(user.value("connected").toInteger()),
+                                     QString::number(user.value("sessions").toInt()),
                                      displayTime(user.value("last").toInteger())};
             for (int col = 0; col < values.size(); ++col)
                 accounts_->setItem(i, col, new QTableWidgetItem(values[col]));
@@ -146,13 +146,18 @@ void DashboardWindow::render(const QJsonObject& snapshot)
         }
         history_->updateEntry(entry);
         entries_.insert(id, entry);
+        eventPeers_[id] = row.value("peerIp").toString();
         if (QDateTime::currentMSecsSinceEpoch() - updated < 2500 && revisions_.value(id) != updated) {
-            pulses_[entry.account] = updated;
-            if (!entry.sender.isEmpty())
-                pulses_[entry.sender] = updated;
-            if (!entry.recipient.isEmpty())
-                pulses_[entry.recipient] = updated;
-            pulses_[QString{}] = updated;
+            const auto ip = eventPeers_.value(id);
+            if (!ip.isEmpty())
+                pulses_[ip + QChar(31) + entry.account] = updated;
+            for (const auto& step : entry.steps) {
+                if (step.step == trace::Step::Database)
+                    pulses_[QStringLiteral("database")] = updated;
+                if (step.step == trace::Step::PasswordHash || step.step == trace::Step::PasswordCheck
+                    || step.step == trace::Step::IssueToken || step.step == trace::Step::VerifyToken)
+                    pulses_[QStringLiteral("crypto")] = updated;
+            }
         }
         revisions_[id] = updated;
     }
@@ -161,6 +166,7 @@ void DashboardWindow::render(const QJsonObject& snapshot)
             history_->removeEntry(id);
             entries_.remove(id);
             revisions_.remove(id);
+            eventPeers_.remove(id);
         }
     }
 }
@@ -194,18 +200,19 @@ void DashboardWindow::drawTopology(const QJsonArray& users)
         text->setToolTip(label);
     };
     const QPointF database(270, 42), crypto(750, 42);
-    edge(server, database, {}, true);
-    edge(server, crypto, {}, true);
+    edge(server, database, QStringLiteral("database"), true);
+    edge(server, crypto, QStringLiteral("crypto"), true);
     for (int i = 0; i < users.size(); ++i) {
         const auto user = users[i].toObject();
-        const auto name = user.value("name").toString();
+        const auto peer = user.value("ip").toString() + QChar(31) + user.value("account").toString();
         const QPointF center(90 + (i % 6) * 168, 185 + (i / 6) * 52);
-        edge(center, server, name, user.value("online").toBool());
+        edge(center, server, peer, user.value("online").toBool());
     }
     for (int i = 0; i < users.size(); ++i) {
         const auto user = users[i].toObject();
         node(QPointF(90 + (i % 6) * 168, 185 + (i / 6) * 52),
-             user.value("name").toString(), user.value("online").toBool());
+             user.value("ip").toString() + QStringLiteral(" · ") + user.value("account").toString(),
+             user.value("online").toBool());
     }
     node(server, tr("Máy chủ"), true);
     node(database, tr("Cơ sở dữ liệu"), true);
@@ -230,6 +237,9 @@ void DashboardWindow::replay(const QString& id)
     auto* participantsLabel = new QLabel(participants, replay_);
     participantsLabel->setTextFormat(Qt::PlainText);
     layout->addWidget(participantsLabel);
+    const auto peer = eventPeers_.value(id);
+    if (!peer.isEmpty())
+        layout->addWidget(new QLabel(tr("IP của client thực hiện yêu cầu · %1").arg(peer), replay_));
     auto* diagram = new dashboard::Diagram(replay_);
     auto* view = new dashboard::View(diagram);
     auto* playback = new dashboard::Replay(*diagram, replay_);

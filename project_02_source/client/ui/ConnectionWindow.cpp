@@ -47,23 +47,35 @@ ConnectionWindow::ConnectionWindow()
     auto* discover = new QPushButton(tr("Join LAN"), this);
     modes->addWidget(discover);
     connect(discover, &QPushButton::clicked, this, [this, discover] {
+        if (lanEndpoints(firstLanPort).isEmpty()) {
+            status_->setText(tr("Chưa có địa chỉ IPv4 LAN. Kết nối Wi-Fi hoặc Ethernet rồi nhấn Join LAN."));
+            return;
+        }
         discover->setEnabled(false);
+        status_->setText(tr("Đang tìm máy chủ SecureNote trên mạng LAN…"));
         discovery_.find([this, discover](const QStringList& servers) {
             discover->setEnabled(true);
             if (servers.isEmpty()) {
-                status_->setText(tr("Chưa tìm thấy máy chủ. Có thể nhập địa chỉ HTTPS thủ công."));
+                status_->setText(tr("Không nhận được phản hồi từ Host LAN. Kiểm tra Host LAN đã sẵn sàng và hai máy dùng cùng Wi-Fi hoặc Ethernet. Mạng khách có thể chặn các thiết bị liên lạc với nhau. Nếu thấy địa chỉ trên máy chủ, bạn có thể nhập địa chỉ đó tại đây."));
                 return;
             }
-            bool chosen = false;
-            const auto server = QInputDialog::getItem(this, tr("Máy chủ LAN"), tr("Chọn địa chỉ"),
-                                                       servers, 0, false, &chosen);
-            if (chosen) {
-                endpoint_->setText(server);
+            bool chosen = servers.size() == 1;
+            const auto server = chosen ? servers.first()
+                : QInputDialog::getItem(this, tr("Máy chủ LAN"), tr("Chọn địa chỉ"),
+                                        servers, 0, false, &chosen);
+            if (!chosen)
+                return;
+            if (endpoint_->text() != server)
                 fingerprint_->clear();
-                status_->setText(tr("Đối chiếu fingerprint với người vận hành qua kênh riêng."));
-            }
+            endpoint_->setText(server);
+            joinedEndpoint_ = server;
+            status_->setText(tr("Đối chiếu fingerprint SHA-256 hiển thị trên máy Host qua kênh tin cậy. Nhập fingerprint đã xác minh rồi đăng nhập."));
+            if (fingerprint_->text().isEmpty())
+                fingerprint_->setFocus();
         });
     });
+    hostMonitor_.setInterval(2000);
+    connect(&hostMonitor_, &QTimer::timeout, this, &ConnectionWindow::updateHostLan);
     page->addLayout(modes);
     stop->setEnabled(false);
     connect(&server_.process(), &QProcess::stateChanged, stop, [stop](QProcess::ProcessState state) {
@@ -102,6 +114,8 @@ ConnectionWindow::ConnectionWindow()
     const QSettings knownServer;
     endpoint_->setText(knownServer.value("server/url", endpoint_->text()).toString());
     fingerprint_->setText(knownServer.value("server/pin").toString());
+    if (knownServer.value("server/lan").toBool())
+        joinedEndpoint_ = endpoint_->text();
 
     fields->addRow(tr("&Địa chỉ HTTPS"), endpoint_);
     fields->addRow(tr("&Fingerprint SHA-256 đã xác minh"), fingerprint_);
@@ -139,6 +153,10 @@ ConnectionWindow::ConnectionWindow()
         status_->setText(tr("Không khởi động được máy chủ: %1").arg(server_.process().errorString()));
     });
     connect(&server_.process(), &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus) {
+        hostMonitor_.stop();
+        hostAddresses_.clear();
+        reportedLanOffline_ = false;
+        advertising_ = false;
         discovery_.stop();
         status_->setText(tr("Máy chủ đã dừng (mã %1). Nếu tự dừng, hãy kiểm tra cổng đang dùng.").arg(exitCode));
     });
@@ -178,7 +196,7 @@ ConnectionWindow::ConnectionWindow()
     settings->addSeparator();
     settings->addAction(tr("Giới thiệu"), this, [this] {
         QMessageBox::about(this, tr("Giới thiệu SecureNote"),
-            tr("SecureNote 1.3.0\nỨng dụng mã hóa và chia sẻ tệp qua HTTPS.\n\n"
+            tr("SecureNote 1.4.0\nỨng dụng mã hóa và chia sẻ tệp qua HTTPS.\n\n"
                "Sử dụng Qt %1. Xem giấy phép và hướng dẫn relink đi kèm bản phân phối.")
                 .arg(QString::fromLatin1(qVersion())));
     });

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(SecureNote VERSION 1.3.0 LANGUAGES CXX RC)
+project(SecureNote VERSION 1.4.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -68,6 +68,10 @@ target_link_libraries(securenote_note_codec PUBLIC securenote_crypto PRIVATE uno
 add_library(securenote_windows_preview STATIC client/ui/PdfPreview.cpp client/ui/WindowsImage.cpp)
 target_link_libraries(securenote_windows_preview PUBLIC Qt6::Gui PRIVATE windowsapp windowscodecs ole32)
 
+add_library(securenote_lan STATIC discovery/Discovery.cpp)
+target_include_directories(securenote_lan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(securenote_lan PUBLIC Qt6::Network PRIVATE Iphlpapi Ole32)
+
 add_library(securenote_http STATIC
     server/application/Server.cpp
     server/auth/AuthRoutes.cpp
@@ -76,14 +80,14 @@ add_library(securenote_http STATIC
     launcher/StopEvent.cpp
 )
 target_link_libraries(securenote_http PUBLIC securenote_accounts
-    PRIVATE Drogon::Drogon unofficial-sodium::sodium securenote_operator)
+    PRIVATE Drogon::Drogon unofficial-sodium::sodium securenote_operator securenote_lan)
 
 qt_add_executable(SecureNote WIN32
     main.cpp
     resources/SecureNote.rc
-    discovery/Discovery.cpp
     launcher/TlsIdentity.cpp
     launcher/ServerProcess.cpp
+    launcher/LanFirewall.cpp
     client/network/ApiClient.cpp
     client/notes/NoteTransfer.cpp
     client/ui/AccountDialogs.cpp
@@ -104,7 +108,7 @@ qt_add_executable(SecureNote WIN32
 
 )
 target_link_libraries(SecureNote PRIVATE Qt6::Widgets Qt6::Network
-    securenote_http securenote_note_codec securenote_windows_preview OpenSSL::Crypto unofficial-sodium::sodium)
+    securenote_http securenote_note_codec securenote_windows_preview securenote_lan OleAut32 Ole32 Shell32 OpenSSL::Crypto unofficial-sodium::sodium)
 
 add_library(securenote_dashboard STATIC
     client/ui/dashboard/Nodes.cpp
@@ -151,9 +155,11 @@ if(BUILD_TESTING)
         ../project_02_test/IntegrationTest.cpp
         client/network/ApiClient.cpp
         launcher/TlsIdentity.cpp
+        launcher/ServerProcess.cpp
+        launcher/StopEvent.cpp
     )
     target_link_libraries(securenote_integration PRIVATE securenote_note_codec Qt6::Network OpenSSL::Crypto
-        unofficial-sodium::sodium GTest::gtest)
+        unofficial-sodium::sodium GTest::gtest securenote_lan)
     add_dependencies(securenote_integration SecureNote)
     add_test(NAME securenote_integration COMMAND securenote_integration $<TARGET_FILE:SecureNote>)
     set_tests_properties(securenote_integration PROPERTIES TIMEOUT 120)

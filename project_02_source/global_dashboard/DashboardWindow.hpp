@@ -33,7 +33,8 @@ private:
     QHash<QString, dashboard::HistoryEntry> entries_;
     QHash<QString, qint64> revisions_;
     QHash<QString, qint64> pulses_;
-    QJsonArray accountSnapshot_;
+    QJsonArray peerSnapshot_;
+    QHash<QString, QString> eventPeers_;
     QTimer pollTimer_;
     QTimer animationTimer_;
     QTimer timeout_;

@@ -1,3 +1,4 @@
+#include "discovery/Discovery.hpp"
 #include "Server.hpp"
 #include "OperatorPipe.hpp"
 #include "server/database/Database.hpp"
@@ -26,6 +27,7 @@ int runServer(int argc, char** argv)
     parser.addHelpOption();
     parser.addOptions({
         { "server-only", QStringLiteral("Run the HTTPS server.") },
+        { "lan-only", QStringLiteral("Restrict client access to loopback or a Private LAN.") },
         { "listen", QStringLiteral("Listener address."), "address", "127.0.0.1" },
         { "port", QStringLiteral("HTTPS port."), "port", "8443" },
         { "certificate", QStringLiteral("TLS certificate in PEM format."), "path" },
@@ -82,6 +84,18 @@ int runServer(int argc, char** argv)
     server.setClientMaxBodySize(1024 * 1024);
     server.setClientMaxMemoryBodySize(1024 * 1024);
     server.setUploadPath(parser.value("storage").toStdString());
+    if (parser.isSet("lan-only")) {
+        // Ràng buộc thêm ở server. Quy tắc Firewall do Windows quản lý độc lập.
+        server.registerSyncAdvice([](const drogon::HttpRequestPtr& request) -> drogon::HttpResponsePtr {
+            const QHostAddress local(QString::fromStdString(request->localAddr().toIp()));
+            const QHostAddress peer(QString::fromStdString(request->peerAddr().toIp()));
+            if (sn::acceptsLanPeer(local, peer))
+                return nullptr;
+            auto response = drogon::HttpResponse::newHttpResponse();
+            response->setStatusCode(drogon::k403Forbidden);
+            return response;
+        });
+    }
     server.addListener(parser.value("listen").toStdString(), port, true,
                        certificate.toStdString(), privateKey.toStdString());
     server.registerHandler("/api/v1/server/health",

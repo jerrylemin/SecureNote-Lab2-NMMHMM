@@ -2,7 +2,7 @@
 
 Ứng dụng C++20 và Qt Widgets để mã hóa tệp trên máy người dùng, lưu ciphertext trên máy chủ HTTPS và chia sẻ bằng liên kết có hạn. Xem [ma trận yêu cầu](docs/REQUIREMENTS_MATRIX.md) và [tiến độ kiểm thử](PROGRESS.md) để biết mức xác minh của checkout này.
 
-Tải bản [SecureNote v1.3.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.3.0), gồm EXE độc lập, installer, checksum và tài liệu relink.
+Tải bản [SecureNote v1.4.0](https://github.com/jerrylemin/SecureNote-Lab2-NMMHMM/releases/tag/v1.4.0), gồm SecureNote.exe, SecureNote-Dashboard.exe, SHA-256 và tài liệu relink.
 
 ## Build trên Windows x64
 
@@ -22,7 +22,7 @@ Qt được dựng với FEATURE_cxx20 để tương thích ABI coroutine với 
 
 - **Cục bộ.** Mở SecureNote.exe, chọn **Local Mode** rồi đăng ký và đăng nhập. Ứng dụng dùng cùng EXE để chạy máy chủ loopback.
 - **Máy chủ LAN.** Chọn **Host LAN**, chọn cổng và gửi địa chỉ HTTPS cùng fingerprint SHA-256 cho máy thứ hai qua kênh độc lập. Nếu hệ thống hiện hộp thoại firewall, chỉ cho phép trên mạng riêng được tin cậy.
-- **Kết nối LAN.** Dùng **Join LAN** hoặc nhập địa chỉ HTTPS. Đối chiếu fingerprint trước khi gửi thông tin đăng nhập. Discovery dùng UDP 45542 và chỉ cung cấp địa chỉ.
+- **Kết nối LAN.** Trên máy chủ, nhấn **Host LAN** và chấp thuận yêu cầu Firewall của Windows nếu có. Trên máy còn lại, nhấn **Join LAN**, đối chiếu fingerprint SHA-256 với máy chủ rồi đăng nhập. Host LAN cần mạng Private tin cậy. SecureNote tự chọn cổng HTTPS trong dải 8443–8450 và khám phá địa chỉ qua UDP 45542–45545.
 - **Tệp.** Đăng nhập rồi chọn **Tải tệp lên**, viết ghi chú hoặc kéo thả tệp. SecureNote mã hóa tệp bằng AES-256-GCM trên máy khách. Danh sách hiển thị tên, dung lượng bản mã và trạng thái mã hóa. Dùng ô tìm kiếm để lọc theo tên. Tên tài khoản và **Đăng xuất** nằm ở thanh bên. Chọn ghi chú để xem trước, tải về hoặc xóa. **Tùy chọn ghi chú** chứa đổi tên, chuyển thư mục, bộ lọc, sắp xếp, dạng lưới và thùng rác.
 - **Chia sẻ.** Chọn ghi chú và **Tạo liên kết chia sẻ**, rồi chọn **Công khai** hoặc **Riêng tư bằng Diffie–Hellman**. Chế độ riêng tư dùng X25519 (Diffie–Hellman) để bảo vệ khóa của ghi chú cho người nhận được chỉ định. Chọn thời hạn, số lượt và mật khẩu tùy chọn. Người nhận dùng **Mở liên kết tạm thời**. Để thu hồi, dán URL vào **Thu hồi liên kết**.
 - **Xác minh khóa riêng tư.** Mỗi bên mở **Cài đặt nâng cao → Fingerprint danh tính** trong cửa sổ ghi chú và gửi qua kênh độc lập. Người gửi xác minh bộ khóa người nhận. Người nhận xác minh khóa ký của người gửi.
@@ -68,7 +68,7 @@ Trong Live Dashboard, nhấp đơn để chọn dòng. Nhấp đôi hoặc chọ
 
 1. Chạy máy chủ SecureNote trên Windows bằng **Local Mode** hoặc **Host LAN**.
 2. Trên máy chủ, dùng cùng tài khoản Windows đã khởi động máy chủ để chạy `SecureNote-Dashboard.exe`.
-3. Tab **Toàn hệ thống** hiển thị tài khoản, kết nối phiên đang hoạt động, thời điểm kết nối và hoạt động gần nhất. Client gửi heartbeat mỗi 15 giây. Phiên không hoạt động quá 45 giây hết hạn trên dashboard. Đăng xuất kết thúc trạng thái online của phiên ngay khi máy chủ nhận yêu cầu.
+3. Tab **Toàn hệ thống** hiển thị tài khoản, địa chỉ IP do máy chủ quan sát, số phiên theo địa chỉ, thời điểm kết nối và hoạt động gần nhất. Client gửi heartbeat mỗi 15 giây. Phiên không hoạt động quá 45 giây hết hạn trên dashboard. Đăng xuất kết thúc trạng thái online của phiên ngay khi máy chủ nhận yêu cầu.
 4. Tab **Lịch sử hoạt động** hiển thị thao tác đã quan sát. Mũi tên mở tóm tắt các bước. Nhấp đơn để hiện **Chi tiết**, hoặc nhấp đôi để mở Replay. Trong Replay có phát, tạm dừng, phát lại từ đầu, đổi tốc độ, tua timeline và chọn node.
 5. Dùng ô tìm kiếm và bộ lọc tài khoản, hoạt động, trạng thái, khoảng thời gian. JSON và CSV chỉ xuất các dòng khớp bộ lọc cùng metadata nghiệp vụ.
 

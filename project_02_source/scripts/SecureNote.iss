@@ -1,4 +1,4 @@
-#define AppVersion "1.3.0"
+#define AppVersion "1.4.0"
 [Setup]
 AppId={{4D68C29D-9584-477A-8FC7-5AC5F328394E}
 AppName=SecureNote

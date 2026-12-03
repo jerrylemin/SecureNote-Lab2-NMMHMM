@@ -1,3 +1,5 @@
+#include "discovery/Discovery.hpp"
+#include <QNetworkProxy>
 #include "telemetry/Trace.hpp"
 #include "telemetry/DashboardProtocol.hpp"
 #include <QUuid>
@@ -52,6 +54,8 @@ ApiClient::ApiClient(QUrl endpoint, QByteArray fingerprint, QObject* parent)
         || endpoint_.hasFragment() || endpoint_.hasQuery() || fingerprint_.size() != 32)
         throw std::invalid_argument("A verified HTTPS endpoint and SHA-256 fingerprint are required");
 
+    recoveryCooldown_.setSingleShot(true);
+    recoveryCooldown_.setInterval(5000);
     refreshTimer_.setSingleShot(true);
     refreshTimer_.setInterval(4 * 60 * 1000);
     connect(&refreshTimer_, &QTimer::timeout, this, [this] {
@@ -178,7 +182,13 @@ QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, co
             activity_.removeFirst();
         activity_.append(QStringLiteral("%1  %2 %3  %4").arg(QDateTime::currentDateTime().toString("HH:mm:ss"),
                           QString::fromLatin1(method), route, status ? QString::number(status) : tr("Lỗi mạng")));
-        const auto message = !withinLimit ? tr("Phản hồi vượt giới hạn kích thước.")
+        if (!status && lanDiscovery_ && reply->error() != QNetworkReply::NoError)
+            recoverLan();
+        const auto message = reply->property("pinRejected").toBool()
+            ? tr("Fingerprint TLS không khớp hoặc chứng chỉ không hợp lệ. Đối chiếu lại với máy chủ.")
+            : !status && lanDiscovery_ && reply->error() != QNetworkReply::NoError
+            ? tr("Mất kết nối LAN. SecureNote đang tìm lại máy chủ đã xác minh. Kiểm tra Wi-Fi hoặc Ethernet và thử lại thao tác.")
+            : !withinLimit ? tr("Phản hồi vượt giới hạn kích thước.")
             : reply->error() == QNetworkReply::NoError ? QString{} : reply->errorString();
         auto data = withinLimit ? std::move(*buffered) : QByteArray{};
         reply->deleteLater();
@@ -187,6 +197,50 @@ QNetworkReply* ApiClient::send(const QByteArray& method, const QString& path, co
                      std::move(data), message);
     });
     return reply;
+}
+
+void ApiClient::enableLanRecovery()
+{
+    network_.setProxy(QNetworkProxy::NoProxy);
+    lanDiscovery_ = std::make_unique<Discovery>();
+}
+
+void ApiClient::recoverLan()
+{
+    if (recovering_ || recoveryCooldown_.isActive())
+        return;
+    recovering_ = true;
+    lanDiscovery_->find([this](const QStringList& endpoints) {
+        QStringList candidates = endpoints;
+        candidates.removeAll(endpoint_.toString());
+        if (candidates.isEmpty()) {
+            recovering_ = false;
+            recoveryCooldown_.start();
+            return;
+        }
+        auto remaining = std::make_shared<qsizetype>(candidates.size());
+        auto found = std::make_shared<bool>(false);
+        for (const auto& address : candidates) {
+            auto* probe = new ApiClient(QUrl(address), fingerprint_, this);
+            probe->network_.setProxy(QNetworkProxy::NoProxy);
+            // Chỉ gửi health check không chứa token. Chỉ đổi địa chỉ sau khi TLS xác thực cùng fingerprint.
+            auto* request = probe->send("GET", QStringLiteral("/api/v1/server/health"), {}, {},
+                [this, probe, remaining, found](int status, const QByteArray& bytes, const QString&) {
+                    if (!*found && status == 200
+                        && QJsonDocument::fromJson(bytes).object().value("status") == QStringLiteral("ready")) {
+                        *found = true;
+                        endpoint_ = probe->endpoint();
+                        network_.clearConnectionCache();
+                    }
+                    probe->deleteLater();
+                    if (--*remaining == 0) {
+                        recovering_ = false;
+                        recoveryCooldown_.start();
+                    }
+                });
+            QTimer::singleShot(1500, request, [request] { if (!request->isFinished()) request->abort(); });
+        }
+    });
 }
 
 void ApiClient::restoreSession(QByteArrayView refresh, Finished finished)
@@ -224,7 +278,7 @@ void ApiClient::setTokens(QByteArray access, QByteArray refresh)
         refreshTimer_.stop();
         heartbeatTimer_.stop();
     } else {
-        refreshTimer_.start();
+        refreshTimer_.start(4 * 60 * 1000);
         heartbeatTimer_.start();
     }
 }
